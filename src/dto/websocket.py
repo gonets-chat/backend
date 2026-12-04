@@ -5,7 +5,13 @@ from typing import Annotated, Literal
 from pydantic import Field, TypeAdapter
 
 from dto.base import DTOBase, WSClientCommand, WSServerEvent
-from dto.message import MessageCreate, MessageDeleteData, MessageUpdateDTO
+from dto.message import (
+    ChatReadData,
+    ChatTypingData,
+    MessageCreate,
+    MessageDeleteData,
+    MessageUpdateDTO,
+)
 from enums import WSCommandType, WSEventType
 
 
@@ -21,8 +27,20 @@ class MessageDeleteCommand(WSClientCommand[MessageDeleteData]):
     type: Literal[WSCommandType.MESSAGE_DELETE] = WSCommandType.MESSAGE_DELETE
 
 
+class ChatReadCommand(WSClientCommand[ChatReadData]):
+    type: Literal[WSCommandType.CHAT_READ] = WSCommandType.CHAT_READ
+
+
+class ChatTypingCommand(WSClientCommand[ChatTypingData]):
+    type: Literal[WSCommandType.CHAT_TYPING] = WSCommandType.CHAT_TYPING
+
+
 type WSCommand = Annotated[
-    MessageSendCommand | MessageUpdateCommand | MessageDeleteCommand,
+    MessageSendCommand
+    | MessageUpdateCommand
+    | MessageDeleteCommand
+    | ChatReadCommand
+    | ChatTypingCommand,
     Field(discriminator="type"),
 ]
 
@@ -36,6 +54,7 @@ type WSCommandErrorCode = Literal[
     "not_found",
     "bad_request",
     "internal_error",
+    "rate_limited",
 ]
 
 

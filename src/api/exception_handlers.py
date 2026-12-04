@@ -1,3 +1,5 @@
+"""Преобразует исключения приложения в HTTP-ответы."""
+
 from dataclasses import dataclass
 
 from fastapi import FastAPI, Request, status
@@ -5,19 +7,31 @@ from fastapi.responses import JSONResponse
 
 from exc import (
     AccessTokenNotFoundError,
+    AttachmentChatTypeError,
+    AttachmentTooLargeError,
     BaseError,
     ChatAlreadyExistsError,
     ChatNotFoundError,
+    CommunityNotFoundError,
     DatabaseError,
     DatabaseWriteError,
     DirectChatSelfError,
     EmailAlreadyExistsError,
+    FriendshipConflictError,
+    GroupTooLargeError,
+    InvalidAttachmentError,
     InvalidCredentialsError,
     InvalidTokenError,
+    InvalidVerificationCodeError,
     MessageNotFoundError,
     PermissionDeniedError,
+    PostCommentNotFoundError,
+    PostNotFoundError,
+    RefreshConflictError,
     TokenExpiredError,
     UsernameAlreadyExistsError,
+    VerificationCodeExpiredError,
+    WrongPasswordError,
 )
 from infrastructure.exceptions import UserNotFoundError
 from logger import get_configured_logger
@@ -49,12 +63,28 @@ EXCEPTION_RESPONSES: dict[type[Exception], ErrorResponse] = {
     InvalidCredentialsError: ErrorResponse(
         status_code=status.HTTP_400_BAD_REQUEST,
     ),
+    InvalidVerificationCodeError: ErrorResponse(
+        status_code=status.HTTP_400_BAD_REQUEST
+    ),
+    VerificationCodeExpiredError: ErrorResponse(status_code=status.HTTP_410_GONE),
+    AttachmentTooLargeError: ErrorResponse(status_code=413),
+    AttachmentChatTypeError: ErrorResponse(status_code=status.HTTP_400_BAD_REQUEST),
+    GroupTooLargeError: ErrorResponse(status_code=status.HTTP_400_BAD_REQUEST),
+    WrongPasswordError: ErrorResponse(status_code=status.HTTP_403_FORBIDDEN),
+    InvalidAttachmentError: ErrorResponse(
+        status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE
+    ),
+    RefreshConflictError: ErrorResponse(status_code=status.HTTP_409_CONFLICT),
     TokenExpiredError: ErrorResponse(status_code=status.HTTP_401_UNAUTHORIZED),
     InvalidTokenError: ErrorResponse(status_code=status.HTTP_401_UNAUTHORIZED),
     ChatAlreadyExistsError: ErrorResponse(status_code=status.HTTP_409_CONFLICT),
     DirectChatSelfError: ErrorResponse(status_code=status.HTTP_400_BAD_REQUEST),
+    FriendshipConflictError: ErrorResponse(status_code=status.HTTP_409_CONFLICT),
+    CommunityNotFoundError: ErrorResponse(status_code=status.HTTP_404_NOT_FOUND),
     ChatNotFoundError: ErrorResponse(status_code=status.HTTP_404_NOT_FOUND),
     MessageNotFoundError: ErrorResponse(status_code=status.HTTP_404_NOT_FOUND),
+    PostCommentNotFoundError: ErrorResponse(status_code=status.HTTP_404_NOT_FOUND),
+    PostNotFoundError: ErrorResponse(status_code=status.HTTP_404_NOT_FOUND),
     PermissionDeniedError: ErrorResponse(status_code=status.HTTP_403_FORBIDDEN),
     UserNotFoundError: ErrorResponse(status_code=status.HTTP_404_NOT_FOUND),
     DatabaseWriteError: ErrorResponse(

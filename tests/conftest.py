@@ -12,7 +12,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from starlette.testclient import WebSocketTestSession
 
-from api.dependencies import get_services_factory
+from api.dependencies import get_rate_limiter, get_services_factory
 from dto.message import MessageCreate, MessageResponse, MessageUpdateDTO
 from exc import (
     ChatAccessDeniedError,
@@ -23,6 +23,7 @@ from types_alias import Services
 from socket_app.connection_manager import connection_manager
 from socket_app.endpoint import websocket_router
 from socket_app.presence_manager import presence_manager
+from socket_app.security import get_check_access_session
 from tokens import create_access_token
 
 
@@ -61,7 +62,7 @@ class InMemoryChatService:
     async def get_member_ids(self, chat_id: UUID) -> set[UUID]:
         return set(self._state.chat_members.get(chat_id, []))
 
-    async def get_shared_chat_user_ids(self, user_id: UUID) -> set[UUID]:
+    async def get_presence_recipient_ids(self, user_id: UUID) -> set[UUID]:
         shared_users: set[UUID] = set()
         for member_ids in self._state.chat_members.values():
             if user_id in member_ids:
@@ -183,7 +184,16 @@ def app(services: Services) -> FastAPI:
     async def open_services() -> AsyncIterator[Services]:
         yield services
 
+    async def active_session(_token: object) -> bool:
+        return True
+
+    class AllowCommands:
+        async def consume(self, *_args: object, **_kwargs: object) -> int:
+            return 0
+
     app.dependency_overrides[get_services_factory] = lambda: open_services
+    app.dependency_overrides[get_check_access_session] = lambda: active_session
+    app.dependency_overrides[get_rate_limiter] = AllowCommands
 
     return app
 

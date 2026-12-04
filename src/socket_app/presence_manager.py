@@ -1,6 +1,7 @@
 """Управляет серверными событиями подключения и отключения пользователей."""
 
 import asyncio
+from datetime import datetime
 from typing import ClassVar
 from uuid import UUID
 
@@ -96,13 +97,17 @@ class PresenceManager(metaclass=SingletonMeta):
         is_online: bool,
         services_factory: ServicesFactory,
     ) -> None:
+        last_seen_at: datetime | None = None
         async with services_factory() as services:
-            recipients = await services.chat.get_shared_chat_user_ids(user_id)
+            if not is_online:
+                last_seen_at = await services.user.touch_last_seen(user_id)
+            recipients = await services.chat.get_presence_recipient_ids(user_id)
 
         payload = WSPresenceEvent(
             data=PresenceEventData(
                 user_id=user_id,
                 is_online=is_online,
+                last_seen_at=last_seen_at,
             ),
         ).model_dump_json()
         await connection_manager.send_to_users(recipients, payload)

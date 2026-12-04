@@ -63,6 +63,20 @@ class InvalidCredentialsError(BaseError):
 
 
 @dataclass(eq=False)
+class InvalidVerificationCodeError(BaseError):
+    @property
+    def message(self) -> str:
+        return "Неверный код. Проверьте письмо и попробуйте ещё раз."
+
+
+@dataclass(eq=False)
+class VerificationCodeExpiredError(BaseError):
+    @property
+    def message(self) -> str:
+        return "Код истёк или попыток не осталось. Запросите новый."
+
+
+@dataclass(eq=False)
 class ChatAlreadyExistsError(BaseError):
     user_id: str
     received_id: str
@@ -103,6 +117,13 @@ class MessageNotFoundError(BaseError):
 
 
 @dataclass(eq=False)
+class PostNotFoundError(BaseError):
+    @property
+    def message(self) -> str:
+        return "Пост не найден."
+
+
+@dataclass(eq=False)
 class PermissionDeniedError(BaseError):
     # Identifier reserved for future access-violation statistics.
     user_id: UUID
@@ -113,12 +134,33 @@ class PermissionDeniedError(BaseError):
 
 
 @dataclass(eq=False)
+class PostCommentPermissionError(PermissionDeniedError):
+    @property
+    def message(self) -> str:
+        return "Только автор может удалить комментарий."
+
+
+@dataclass(eq=False)
+class PostCommentNotFoundError(BaseError):
+    @property
+    def message(self) -> str:
+        return "Комментарий не найден."
+
+
+@dataclass(eq=False)
 class ChatAccessDeniedError(PermissionDeniedError):
     chat_id: UUID
 
     @property
     def message(self) -> str:
         return "\u0423 вас нет доступа к этому чату."
+
+
+@dataclass(eq=False)
+class ReadReceiptPermissionError(PermissionDeniedError):
+    @property
+    def message(self) -> str:
+        return "Прочтение подтверждает только получатель сообщения."
 
 
 @dataclass(eq=False)
@@ -140,3 +182,66 @@ class SettingsValidationError(BaseError):
     @property
     def message(self) -> str:
         return "Application settings are invalid."
+
+
+@dataclass(eq=False)
+class FriendshipConflictError(BaseError):
+    @property
+    def message(self) -> str:
+        return "Состояние заявки изменилось."
+
+
+@dataclass(eq=False)
+class CommunityNotFoundError(BaseError):
+    @property
+    def message(self) -> str:
+        return "Сообщество не найдено."
+
+
+@dataclass(eq=False)
+class CommunityPermissionError(PermissionDeniedError):
+    @property
+    def message(self) -> str:
+        return "Действие доступно владельцу сообщества."
+
+
+@dataclass(eq=False)
+class RefreshConflictError(BaseError):
+    @property
+    def message(self) -> str:
+        return "Сессия уже обновлена в другой вкладке."
+
+
+@dataclass(eq=False)
+class AttachmentTooLargeError(BaseError):
+    @property
+    def message(self) -> str:
+        return "Размер вложения превышает 10 МБ."
+
+
+@dataclass(eq=False)
+class InvalidAttachmentError(BaseError):
+    @property
+    def message(self) -> str:
+        return "Выберите файл JPEG, PNG, WebP или PDF."
+
+
+@dataclass(eq=False)
+class WrongPasswordError(BaseError):
+    @property
+    def message(self) -> str:
+        return "Неверный текущий пароль."
+
+
+@dataclass(eq=False)
+class GroupTooLargeError(BaseError):
+    @property
+    def message(self) -> str:
+        return "Группа вмещает не больше 200 участников."
+
+
+@dataclass(eq=False)
+class AttachmentChatTypeError(BaseError):
+    @property
+    def message(self) -> str:
+        return "Вложения доступны в личных чатах."

@@ -51,12 +51,17 @@ class MediaType(enum.Enum):
 
 
 class WSCommandType(enum.StrEnum):
+    CHAT_READ = "chat.read"
+    CHAT_TYPING = "chat.typing"
     MESSAGE_SEND = "message.send"
     MESSAGE_UPDATE = "message.update"
     MESSAGE_DELETE = "message.delete"
 
 
 class WSEventType(enum.StrEnum):
+    CHAT_READ = "chat.read"
+    CHAT_CHANGED = "chat.changed"
+    CHAT_TYPING = "chat.typing"
     MESSAGE_CREATED = "message.created"
     MESSAGE_UPDATED = "message.updated"
     MESSAGE_DELETED = "message.deleted"

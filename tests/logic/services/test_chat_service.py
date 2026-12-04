@@ -174,15 +174,15 @@ async def test_get_or_create_direct_chat_rejects_missing_user(
 
 
 @pytest.mark.asyncio
-async def test_get_shared_chat_user_ids_uses_member_repository(
+async def test_get_presence_recipient_ids_uses_member_repository(
     chat_service: ChatService,
     chat_member_repository: AsyncMock,
 ) -> None:
     user_id = uuid4()
     shared_user_ids = {uuid4(), uuid4()}
-    chat_member_repository.get_shared_chat_user_ids.return_value = shared_user_ids
+    chat_member_repository.get_presence_recipient_ids.return_value = shared_user_ids
 
-    result = await chat_service.get_shared_chat_user_ids(user_id)
+    result = await chat_service.get_presence_recipient_ids(user_id)
 
     assert result == shared_user_ids
-    chat_member_repository.get_shared_chat_user_ids.assert_awaited_once_with(user_id)
+    chat_member_repository.get_presence_recipient_ids.assert_awaited_once_with(user_id)

@@ -1,3 +1,5 @@
+"""Управляет активными WebSocket-подключениями и доставкой событий."""
+
 import asyncio
 from collections.abc import Iterable
 from typing import ClassVar
@@ -55,6 +57,17 @@ class ConnectionManager(metaclass=SingletonMeta):
 
     def get_connections(self) -> dict[UUID, set[WebSocket]]:
         return self.connections
+
+    async def close_session(self, user_id: UUID, session_id: UUID) -> None:
+        sockets = (
+            socket
+            for socket in tuple(self.connections.get(user_id, ()))
+            if socket.state.session_id == session_id
+        )
+        await asyncio.gather(
+            *(socket.close(code=4401, reason="Session ended.") for socket in sockets),
+            return_exceptions=True,
+        )
 
     async def send_to_users(self, user_ids: Iterable[UUID], payload: str) -> None:
         """Отправляет payload во все вкладки пользователей.

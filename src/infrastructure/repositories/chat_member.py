@@ -1,10 +1,13 @@
+"""Хранит состав чатов и находит получателей событий присутствия."""
+
 from uuid import UUID
 
-from sqlalchemy import and_, select
+from sqlalchemy import and_, select, update
 from sqlalchemy.orm import aliased
 
 from infrastructure.base import BaseRepository
 from infrastructure.models import ChatMember
+from infrastructure.repositories.relations import friend_peer_ids
 
 
 class ChatMemberRepository(BaseRepository[ChatMember]):
@@ -22,13 +25,29 @@ class ChatMemberRepository(BaseRepository[ChatMember]):
             )
         )
 
+    async def advance_read_cursor(
+        self, chat_id: UUID, user_id: UUID, through_id: UUID
+    ) -> bool:
+        """Сдвигает вперёд отметку прочитанного; назад она не возвращается."""
+        result = await self.session.execute(
+            update(self.model)
+            .where(
+                self.model.chat_id == chat_id,
+                self.model.user_id == user_id,
+                (self.model.last_read_id.is_(None))
+                | (self.model.last_read_id < through_id),
+            )
+            .values(last_read_id=through_id)
+        )
+        return result.rowcount > 0
+
     async def get_member_ids(self, chat_id: UUID) -> set[UUID]:
         result = await self.session.execute(
             select(self.model.user_id).where(self.model.chat_id == chat_id)
         )
         return set(result.scalars())
 
-    async def get_shared_chat_user_ids(self, user_id: UUID) -> set[UUID]:
+    async def get_presence_recipient_ids(self, user_id: UUID) -> set[UUID]:
         member = aliased(self.model)
         shared_member = aliased(self.model)
 
@@ -41,5 +60,5 @@ class ChatMemberRepository(BaseRepository[ChatMember]):
             )
             .distinct()
         )
-        result = await self.session.execute(stmt)
+        result = await self.session.execute(stmt.union(friend_peer_ids(user_id)))
         return set(result.scalars())

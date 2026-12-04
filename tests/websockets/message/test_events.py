@@ -88,7 +88,6 @@ def test_message_update_broadcasts_updated_event_to_online_chat_members(
                     "data": {
                         "message_id": str(message.id),
                         "text": "updated text",
-                        "is_read": True,
                     },
                 }
             )
@@ -101,7 +100,7 @@ def test_message_update_broadcasts_updated_event_to_online_chat_members(
     message_data = sender_payload["data"]["message"]
     assert message_data["id"] == str(message.id)
     assert message_data["text"] == "updated text"
-    assert message_data["is_read"] is True
+    assert message_data["is_read"] is False
 
 
 def test_message_delete_broadcasts_deleted_event_to_online_chat_members(

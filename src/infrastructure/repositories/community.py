@@ -1,0 +1,87 @@
+"""Управляет публичными сообществами и их подписчиками."""
+
+from uuid import UUID
+
+from sqlalchemy import delete, func, select
+from sqlalchemy.dialects.postgresql import insert
+
+from enums import PublicRole
+from exc import CommunityNotFoundError
+from infrastructure.base import BaseRepository
+from infrastructure.models import Public, PublicMember
+
+
+class CommunityRepository(BaseRepository[Public]):
+    model = Public
+
+    async def public_by_slug(self, slug: str, *, lock: bool = False) -> Public:
+        query = select(Public).where(
+            Public.slug == slug,
+            Public.is_private.is_(False),
+            Public.is_deleted.is_(False),
+        )
+        public = await self.session.scalar(query.with_for_update() if lock else query)
+        if public is None:
+            raise CommunityNotFoundError
+        return public
+
+    async def public_list(self) -> list[Public]:
+        result = await self.session.scalars(
+            select(Public)
+            .where(Public.is_private.is_(False), Public.is_deleted.is_(False))
+            .order_by(Public.members_count.desc(), Public.id)
+        )
+        return list(result)
+
+    async def subscribed_ids(self, viewer: UUID) -> set[UUID]:
+        result = await self.session.scalars(
+            select(PublicMember.public_id).where(PublicMember.user_id == viewer)
+        )
+        return set(result)
+
+    async def subscription(self, public_id: UUID, viewer: UUID) -> tuple[int, bool]:
+        count, subscribed = (
+            await self.session.execute(
+                select(
+                    func.count(PublicMember.id),
+                    func.count(PublicMember.id).filter(PublicMember.user_id == viewer),
+                ).where(PublicMember.public_id == public_id)
+            )
+        ).one()
+        return count, bool(subscribed)
+
+    async def set_subscription(
+        self, public: Public, viewer: UUID, *, subscribed: bool
+    ) -> None:
+        if subscribed:
+            await self.add_member(public.id, viewer, PublicRole.MEMBER)
+        else:
+            await self.session.execute(
+                delete(PublicMember).where(
+                    PublicMember.public_id == public.id, PublicMember.user_id == viewer
+                )
+            )
+        public.members_count, _ = await self.subscription(public.id, viewer)
+
+    async def add_member(self, public_id: UUID, viewer: UUID, role: PublicRole) -> None:
+        await self.session.execute(
+            insert(PublicMember)
+            .values(public_id=public_id, user_id=viewer, role=role)
+            .on_conflict_do_nothing(
+                index_elements=[PublicMember.public_id, PublicMember.user_id]
+            )
+        )
+
+    async def provision_gonets(self, owner_id: UUID) -> Public:
+        await self.session.execute(
+            insert(Public)
+            .values(
+                owner_id=owner_id,
+                slug="gonets",
+                name="Гонец",
+                category="Новости проекта",
+                description="Обновления проекта и обсуждение новых возможностей Гонца.",
+            )
+            .on_conflict_do_nothing(index_elements=[Public.slug])
+        )
+        return await self.public_by_slug("gonets", lock=True)

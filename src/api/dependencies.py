@@ -1,14 +1,24 @@
+"""Собирает зависимости HTTP и проверяет сессии доступа."""
+
 from collections.abc import AsyncGenerator
 from typing import Annotated
+from uuid import UUID
 
 from fastapi import Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from exc import AccessTokenNotFoundError
+from exc import AccessTokenNotFoundError, InvalidTokenError
 from factory import build_services, open_services
 from infrastructure.database import get_write_session
+from infrastructure.email.service import EmailService, email_service
+from infrastructure.rate_limit import RateLimiter, rate_limiter
+from infrastructure.repositories.user_session import UserSessionRepository
 from logic.services.auth import AuthService
 from logic.services.chat import ChatService
+from logic.services.email_verification import (
+    EmailVerificationService,
+    email_verification,
+)
 from logic.services.message import MessageService
 from logic.services.user import UserService
 from tokens import AccessToken, verify_access_token
@@ -53,14 +63,37 @@ def get_services_factory() -> ServicesFactory:
     return open_services
 
 
-def verify_access_token_dep(request: Request) -> AccessToken:
+async def verify_access_token_dep(request: Request, session: SessionDep) -> AccessToken:
     token = request.cookies.get("access_token")
     if not token:
         raise AccessTokenNotFoundError
 
-    return verify_access_token(token)
+    access = verify_access_token(token)
+    payload = access.payload
+    if payload.sid is None or not await UserSessionRepository(session).active(
+        payload.sid, UUID(payload.sub)
+    ):
+        raise InvalidTokenError
+    return access
 
 
+def get_rate_limiter() -> RateLimiter:
+    return rate_limiter
+
+
+def get_email_verification() -> EmailVerificationService:
+    return email_verification
+
+
+def get_email_service() -> EmailService:
+    return email_service
+
+
+RateLimiterDep = Annotated[RateLimiter, Depends(get_rate_limiter)]
+EmailVerificationDep = Annotated[
+    EmailVerificationService, Depends(get_email_verification)
+]
+EmailServiceDep = Annotated[EmailService, Depends(get_email_service)]
 VerifyAccessTokenDep = Annotated[AccessToken, Depends(verify_access_token_dep)]
 UserServiceDep = Annotated[UserService, Depends(get_user_service)]
 AuthServiceDep = Annotated[AuthService, Depends(get_auth_service)]

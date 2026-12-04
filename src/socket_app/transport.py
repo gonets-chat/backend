@@ -11,15 +11,19 @@ import time
 from fastapi import WebSocket, status
 
 from config import settings
-from socket_app.security import AUTH_FAILED_CLOSE_CODE
+from socket_app.security import AUTH_FAILED_CLOSE_CODE, CheckAccessSession
+from tokens import AccessToken
 
 PING = "ping"
 PONG = "pong"
 IDLE_TIMEOUT_CLOSE_CODE = 4408
 
 
-async def receive_command(websocket: WebSocket, token_expires_at: float) -> str | None:
+async def receive_command(
+    websocket: WebSocket, access_token: AccessToken, check_session: CheckAccessSession
+) -> str | None:
     """Следующая команда клиента; None — соединение закрыто."""
+    token_expires_at = access_token.payload.exp
     while True:
         seconds_left = token_expires_at - time.time()
         if seconds_left <= 0:
@@ -47,18 +51,14 @@ async def receive_command(websocket: WebSocket, token_expires_at: float) -> str 
             return None
 
         raw_text = frame.get("text")
-        if raw_text is None:
-            await websocket.close(
-                code=status.WS_1003_UNSUPPORTED_DATA,
-                reason="Only text JSON frames are supported.",
-            )
+        invalid_frame = _invalid_frame(raw_text)
+        if invalid_frame:
+            code, reason = invalid_frame
+            await websocket.close(code=code, reason=reason)
             return None
 
-        if len(raw_text.encode("utf-8")) > settings.MAX_WS_PAYLOAD_BYTES:
-            await websocket.close(
-                code=status.WS_1009_MESSAGE_TOO_BIG,
-                reason="WebSocket message is too large.",
-            )
+        if not await check_session(access_token):
+            await websocket.close(code=AUTH_FAILED_CLOSE_CODE, reason="Session ended.")
             return None
 
         if raw_text == PING:
@@ -66,3 +66,11 @@ async def receive_command(websocket: WebSocket, token_expires_at: float) -> str 
             continue
 
         return raw_text
+
+
+def _invalid_frame(text: str | None) -> tuple[int, str] | None:
+    if text is None:
+        return status.WS_1003_UNSUPPORTED_DATA, "Only text JSON frames are supported."
+    if len(text.encode("utf-8")) > settings.MAX_WS_PAYLOAD_BYTES:
+        return status.WS_1009_MESSAGE_TOO_BIG, "WebSocket message is too large."
+    return None

@@ -1,3 +1,5 @@
+"""Открывает транзакции PostgreSQL для операций приложения."""
+
 from contextlib import asynccontextmanager
 from typing import TYPE_CHECKING, NoReturn
 
@@ -12,7 +14,9 @@ if TYPE_CHECKING:
 
 # 2. Создание асинхронного движка (Engine)
 # echo=True будет выводить все SQL-запросы в консоль (полезно при разработке)
-engine = create_async_engine(settings.database_url, echo=True, future=True)
+engine = create_async_engine(
+    settings.database_url, echo=settings.DEBUG, hide_parameters=True, future=True
+)
 
 
 # 3. Создание фабрики асинхронных сессий

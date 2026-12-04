@@ -21,7 +21,13 @@ from exc import (
 from infrastructure.exceptions import UserNotFoundError
 from logger import get_configured_logger
 from logic.events.abc import BaseEvent, Delivery
-from logic.events.handlers.message import MessageDelete, MessageSend, MessageUpdate
+from logic.events.handlers.message import (
+    ChatRead,
+    ChatTyping,
+    MessageDelete,
+    MessageSend,
+    MessageUpdate,
+)
 from types_alias import ServicesFactory
 
 logger = get_configured_logger(__name__)
@@ -38,6 +44,8 @@ class EventsManager:
     def __init__(self, services_factory: ServicesFactory) -> None:
         self._services_factory = services_factory
         self._events: dict[WSCommandType, BaseEvent[Any]] = {
+            WSCommandType.CHAT_READ: ChatRead(),
+            WSCommandType.CHAT_TYPING: ChatTyping(),
             WSCommandType.MESSAGE_SEND: MessageSend(),
             WSCommandType.MESSAGE_UPDATE: MessageUpdate(),
             WSCommandType.MESSAGE_DELETE: MessageDelete(),

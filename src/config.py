@@ -1,9 +1,18 @@
 """Loads and validates application settings from environment variables."""
 
+import re
+from email.utils import parseaddr
 from pathlib import Path
+from typing import Literal, Self
 from urllib.parse import quote, urlsplit
 
-from pydantic import Field, ValidationError, field_validator
+from pydantic import (
+    Field,
+    ValidationError,
+    ValidationInfo,
+    field_validator,
+    model_validator,
+)
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from exc import SettingsValidationError
@@ -31,7 +40,30 @@ class Settings(BaseSettings):
     WS_ALLOWED_ORIGINS: frozenset[str] = Field(min_length=1)
     MAX_WS_PAYLOAD_BYTES: int = Field(default=65_536, ge=1_024)
     MAX_CONNECTIONS_PER_USER: int = Field(default=5, ge=1)
+    LOGIN_ATTEMPTS_PER_IP: int = Field(default=40, ge=1)
+    LOGIN_ATTEMPTS_PER_IDENTITY: int = Field(default=8, ge=1)
+    WS_COMMANDS_PER_WINDOW: int = Field(default=60, ge=1)
     WS_IDLE_TIMEOUT_SECONDS: int = Field(default=60, ge=10)
+
+    # Почта: в разработке код пишется в лог, на сервере письмо уходит по SMTP.
+    EMAIL_BACKEND: Literal["console", "smtp"] = "console"
+    EMAIL_CODE_TTL_SECONDS: int = Field(default=600, ge=60)
+    EMAIL_CODE_MAX_ATTEMPTS: int = Field(default=5, ge=1)
+    EMAIL_RESEND_COOLDOWN_SECONDS: int = Field(default=60, ge=1)
+    EMAIL_SENDS_PER_HOUR: int = Field(default=5, ge=1)
+    SMTP_HOST: str = ""
+    SMTP_PORT: int = 587
+    SMTP_USER: str = ""
+    SMTP_PASSWORD: str = ""
+    SMTP_FROM: str = ""
+    SMTP_STARTTLS: bool = True
+    SMTP_SSL: bool = False
+
+    # Документация API (/docs, /redoc, /openapi.json) открыта только одному админу.
+    # Пока имя или хеш пароля не заданы, она закрыта для всех.
+    DOCS_ADMIN_USERNAME: str = ""
+    DOCS_ADMIN_PASSWORD_HASH: str = ""
+    DOCS_SESSION_HOURS: int = Field(default=8, ge=1)
 
     SECRET_KEY: str = Field(min_length=32)
     ALGORITHM: str = "HS256"
@@ -63,6 +95,26 @@ class Settings(BaseSettings):
                 raise ValueError(msg)
 
         return origins
+
+    @field_validator("SMTP_SSL")
+    @classmethod
+    def validate_smtp_security(cls, use_ssl: bool, info: ValidationInfo) -> bool:  # noqa: FBT001
+        if use_ssl and info.data.get("SMTP_STARTTLS"):
+            msg = "SMTP_SSL and SMTP_STARTTLS cannot both be enabled"
+            raise ValueError(msg)
+        return use_ssl
+
+    @model_validator(mode="after")
+    def validate_smtp_settings(self) -> Self:
+        if self.EMAIL_BACKEND == "smtp" and not (self.SMTP_HOST and self.SMTP_FROM):
+            msg = "SMTP_HOST and SMTP_FROM are required when EMAIL_BACKEND=smtp"
+            raise ValueError(msg)
+        if self.SMTP_FROM and not re.fullmatch(
+            r"[^\s@<>]+@[^\s@<>]+", parseaddr(self.SMTP_FROM)[1]
+        ):
+            msg = "SMTP_FROM must look like 'Name <user@example.com>' or an address"
+            raise ValueError(msg)
+        return self
 
     @property
     def redis_url(self) -> str:

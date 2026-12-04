@@ -1,3 +1,5 @@
+"""Описывает таблицы PostgreSQL и связи между ними."""
+
 from __future__ import annotations
 
 from datetime import datetime
@@ -11,6 +13,7 @@ from sqlalchemy import (
     Enum,
     ForeignKey,
     Index,
+    LargeBinary,
     String,
     Text,
     UniqueConstraint,
@@ -61,6 +64,13 @@ class User(TimestampMixin, Base):
     )
     hashed_password: Mapped[str] = mapped_column(String(255), nullable=False)
     avatar_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    bio: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    last_seen_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    email_verified_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
 
     memberships: Mapped[list[ChatMember]] = relationship(
         back_populates="user", cascade="all, delete-orphan"
@@ -157,6 +167,8 @@ class ChatMember(TimestampMixin, Base):
     role: Mapped[ChatRole] = mapped_column(
         Enum(ChatRole), default=ChatRole.MEMBER, nullable=False
     )
+    # Отметка прочитанного для групп; личные чаты читают по флагу сообщения.
+    last_read_id: Mapped[UUID | None] = mapped_column(nullable=True)
 
     user: Mapped[User] = relationship(back_populates="memberships")
     chat: Mapped[Chat] = relationship(back_populates="members")
@@ -173,14 +185,46 @@ class Message(TimestampMixin, Base):
         ForeignKey("users.id", ondelete="CASCADE"), nullable=False
     )
     text: Mapped[str] = mapped_column(Text, nullable=False)
+    client_id: Mapped[UUID | None] = mapped_column(nullable=True)
+    edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     attachments: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    # Снимок сообщения, на которое отвечают: кто, что и есть ли вложение.
+    reply: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    # Имя автора исходного сообщения, если это пересылка.
+    forwarded_from: Mapped[str | None] = mapped_column(String(120), nullable=True)
     is_read: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
     chat: Mapped[Chat] = relationship(back_populates="messages")
     sender: Mapped[User] = relationship(back_populates="messages")
 
     # Курсорная пагинация истории и последнее сообщение чата.
-    __table_args__ = (Index("ix_messages_chat_id_id", "chat_id", "id"),)
+    __table_args__ = (
+        Index("ix_messages_chat_id_id", "chat_id", "id"),
+        UniqueConstraint(
+            "chat_id", "sender_id", "client_id", name="uq_message_client_id"
+        ),
+    )
+
+
+class MessageFile(Base):
+    __tablename__ = "message_files"
+
+    message_id: Mapped[UUID] = mapped_column(
+        ForeignKey("messages.id", ondelete="CASCADE"), primary_key=True
+    )
+    content: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+
+
+class UserAvatar(Base):
+    """Картинка аватара хранится отдельно от строки пользователя."""
+
+    __tablename__ = "user_avatars"
+
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    media_type: Mapped[str] = mapped_column(String(20), nullable=False)
+    content: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
 
 
 class UserSession(TimestampMixin, Base):
@@ -190,8 +234,8 @@ class UserSession(TimestampMixin, Base):
     user_id: Mapped[UUID] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"), nullable=False
     )
-    refresh_token: Mapped[str] = mapped_column(
-        String(500), unique=True, nullable=False, index=True
+    refresh_token_hash: Mapped[str] = mapped_column(
+        "refresh_token", String(500), unique=True, nullable=False, index=True
     )
     ip_address: Mapped[str | None] = mapped_column(String(45), nullable=True)
     user_agent: Mapped[str | None] = mapped_column(String(500), nullable=True)
@@ -365,6 +409,18 @@ class PostLike(TimestampMixin, Base):
     )
 
 
+class PostBookmark(Base):
+    __tablename__ = "post_bookmarks"
+
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    post_id: Mapped[UUID] = mapped_column(
+        ForeignKey("posts.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+    saved: Mapped[bool] = mapped_column(Boolean, nullable=False)
+
+
 class PostComment(TimestampMixin, Base):
     __tablename__ = "post_comments"
 
@@ -384,6 +440,15 @@ class PostComment(TimestampMixin, Base):
 
     post: Mapped[Post] = relationship(back_populates="comments")
     author: Mapped[User] = relationship(back_populates="post_comments")
+
+    client_id: Mapped[UUID | None] = mapped_column(nullable=True)
+
+    __table_args__ = (
+        UniqueConstraint(
+            "post_id", "author_id", "client_id", name="uq_post_comment_client"
+        ),
+        Index("ix_post_comments_post_id_id", "post_id", "id"),
+    )
 
     parent: Mapped[PostComment | None] = relationship(
         remote_side="PostComment.id", back_populates="replies"

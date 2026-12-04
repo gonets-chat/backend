@@ -12,6 +12,7 @@ from infrastructure.repositories.direct_chat import DirectChatRepository
 from infrastructure.repositories.group_chat import GroupChatRepository
 from infrastructure.repositories.message import MessageRepository
 from infrastructure.repositories.user import UserRepository
+from infrastructure.repositories.user_session import UserSessionRepository
 from logic.services.auth import AuthService
 from logic.services.chat import ChatService
 from logic.services.chat_access import ChatAccessService
@@ -33,7 +34,7 @@ def build_services(session: AsyncSession) -> Services:
 
     return Services(
         user=UserService(user_repository),
-        auth=AuthService(user_repository),
+        auth=AuthService(user_repository, UserSessionRepository(session)),
         chat=ChatService(
             direct_chat_repository=DirectChatRepository(session),
             group_chat_repository=GroupChatRepository(session),

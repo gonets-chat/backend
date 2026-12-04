@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import delete, select, update
 from sqlalchemy.orm import joinedload, selectinload
 
 from dto.chat import CreateGroupChat, UpdateGroupChat
@@ -47,6 +47,38 @@ class GroupChatRepository(BaseRepository[Chat]):
 
         await self.session.flush()
         return await self.get_by_id(obj_id)
+
+    async def add_members(
+        self, chat_id: UUID, user_ids: list[UUID], last_read_id: UUID | None
+    ) -> None:
+        """Новички начинают с последнего сообщения, старая история не в счёт."""
+        self.session.add_all(
+            ChatMember(
+                chat_id=chat_id,
+                user_id=user_id,
+                role=ChatRole.MEMBER,
+                last_read_id=last_read_id,
+            )
+            for user_id in user_ids
+        )
+        await self.session.flush()
+
+    async def remove_member(self, chat_id: UUID, user_id: UUID) -> None:
+        await self.session.execute(
+            delete(ChatMember).where(
+                ChatMember.chat_id == chat_id, ChatMember.user_id == user_id
+            )
+        )
+
+    async def set_owner(self, chat_id: UUID, user_id: UUID) -> None:
+        await self.session.execute(
+            update(ChatMember)
+            .where(ChatMember.chat_id == chat_id, ChatMember.user_id == user_id)
+            .values(role=ChatRole.OWNER)
+        )
+        await self.session.execute(
+            update(Chat).where(Chat.id == chat_id).values(owner_id=user_id)
+        )
 
     async def delete(self, obj_id: UUID) -> bool:
         chat = await self.session.get(self.model, obj_id)
