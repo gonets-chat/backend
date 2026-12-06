@@ -12,6 +12,7 @@ from exc import (
     InvalidTokenError,
     RefreshConflictError,
     TokenExpiredError,
+    UserBannedError,
 )
 from infrastructure.models import UserSession
 from infrastructure.repositories.user import UserRepository
@@ -72,6 +73,8 @@ class AuthService:
             or not user.verify_password(credentials.password)
         ):
             raise InvalidCredentialsError
+        if user.banned_at is not None:
+            raise UserBannedError
         return UserResponse.model_validate(user)
 
     async def refresh_tokens(self, refresh_token: str) -> JwtTokens:
