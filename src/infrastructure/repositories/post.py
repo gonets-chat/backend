@@ -42,7 +42,7 @@ def visible_posts() -> tuple[ColumnElement[bool], ...]:
 class PostRepository(BaseRepository[Post]):
     model = Post
 
-    async def feed(
+    async def feed(  # noqa: PLR0913
         self,
         user_id: UUID,
         before: UUID | None,
@@ -50,6 +50,7 @@ class PostRepository(BaseRepository[Post]):
         *,
         saved_only: bool,
         public_id: UUID | None = None,
+        author_id: UUID | None = None,
     ) -> list[FeedPost]:
         liked = (
             select(PostLike.id)
@@ -90,6 +91,9 @@ class PostRepository(BaseRepository[Post]):
             query = query.where(saved)
         elif public_id is not None:
             query = query.where(Post.public_id == public_id)
+        elif author_id is not None:
+            # A person's wall: their own posts, not the ones in communities.
+            query = query.where(Post.author_id == author_id, Post.public_id.is_(None))
         else:
             subscribed = (
                 select(PublicMember.id)

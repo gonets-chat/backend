@@ -89,6 +89,19 @@ class MessageRepository(BaseRepository[Message]):
         stmt = select(self.model).where(self.model.chat_id == chat_id)
         return await self._paginate(stmt, self.model.id, params)
 
+    async def get_media_page(
+        self, chat_id: UUID, *, photos: bool, params: CursorParams
+    ) -> Page[Message]:
+        """Сообщения с вложением: фото или остальные файлы."""
+        media_type = self.model.attachments["file"]["media_type"].as_string()
+        is_photo = media_type.startswith("image/")
+        stmt = select(self.model).where(
+            self.model.chat_id == chat_id,
+            media_type.is_not(None),
+            is_photo if photos else ~is_photo,
+        )
+        return await self._paginate(stmt, self.model.id, params)
+
     async def get_last_by_chat_ids(
         self, chat_ids: Collection[UUID]
     ) -> dict[UUID, Message]:

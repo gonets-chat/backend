@@ -37,7 +37,7 @@ class FeedService:
             raise UserNotFoundError(user_id)
         return UserListItem.model_validate(user)
 
-    async def read(
+    async def read(  # noqa: PLR0913
         self,
         user_id: UUID,
         before: UUID | None,
@@ -45,10 +45,18 @@ class FeedService:
         *,
         saved_only: bool = False,
         public_id: UUID | None = None,
+        author_id: UUID | None = None,
     ) -> FeedPage:
         viewer = await self.viewer(user_id)
+        if author_id is not None and await self.users.get_by_id(author_id) is None:
+            raise UserNotFoundError(author_id)
         posts = await self.posts.feed(
-            user_id, before, limit + 1, saved_only=saved_only, public_id=public_id
+            user_id,
+            before,
+            limit + 1,
+            saved_only=saved_only,
+            public_id=public_id,
+            author_id=author_id,
         )
         return FeedPage(
             viewer=viewer,

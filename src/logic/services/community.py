@@ -3,8 +3,9 @@
 from dataclasses import dataclass
 from uuid import UUID
 
-from dto.community import CommunityPage, CommunityProfile
+from dto.community import CommunityMembers, CommunityPage, CommunityProfile
 from dto.feed import FeedPost, PostCreate
+from dto.user import UserListItem
 from exc import CommunityPermissionError
 from infrastructure.models import Public
 from infrastructure.repositories.community import CommunityRepository
@@ -52,6 +53,19 @@ class CommunityService:
         return CommunityPage(
             community=await self._profile(public, viewer),
             feed=await self.feed.read(viewer, before, limit, public_id=public.id),
+        )
+
+    async def members(self, slug: str, viewer: UUID, limit: int) -> CommunityMembers:
+        public = await self.communities.public_by_slug(slug)
+        members, total = await self.communities.members(public.id, limit)
+        friends, friends_total = await self.communities.members(
+            public.id, limit, friends_of=viewer
+        )
+        return CommunityMembers(
+            members=[UserListItem.model_validate(user) for user in members],
+            total=total,
+            friends=[UserListItem.model_validate(user) for user in friends],
+            friends_total=friends_total,
         )
 
     async def subscribe(

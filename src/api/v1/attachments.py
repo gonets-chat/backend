@@ -1,11 +1,11 @@
 """Принимает вложения личных чатов и отдаёт их участникам переписки."""
 
 from dataclasses import dataclass
-from typing import Annotated
+from typing import Annotated, Literal
 from urllib.parse import quote
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Form, Response, UploadFile, status
+from fastapi import APIRouter, Depends, Form, Query, Response, UploadFile, status
 
 from api.dependencies import MessageServiceDep, ServicesFactoryDep, VerifyAccessTokenDep
 from dto.message import (
@@ -16,11 +16,16 @@ from dto.message import (
     MessageResponse,
     WSMessageCreatedEvent,
 )
+from dto.pagination import CursorParams, Page
 from exc import AttachmentTooLargeError, InvalidAttachmentError
 from socket_app.connection_manager import connection_manager
 
 attachment_router = APIRouter(prefix="/chat", tags=["Chat"])
 ATTACHMENT_LIMIT = 10 * 1024 * 1024
+
+
+class MediaParams(CursorParams):
+    kind: Literal["photo", "file"] = "photo"
 
 
 @dataclass(slots=True)
@@ -108,6 +113,28 @@ async def forward_message(
         WSMessageCreatedEvent(data=MessageEventData(message=message)).model_dump_json(),
     )
     return message
+
+
+@attachment_router.get(
+    "/{chat_id}/media",
+    response_model=Page[MessageResponse],
+    summary="Фото или файлы чата",
+)
+async def get_chat_media(
+    chat_id: UUID,
+    params: Annotated[MediaParams, Query()],
+    service: MessageServiceDep,
+    token: VerifyAccessTokenDep,
+) -> Page[MessageResponse]:
+    """Сообщения с вложениями, от старых к новым; `before` — листать назад."""
+    return await service.get_chat_media(
+        chat_id,
+        UUID(token.payload.sub),
+        photos=params.kind == "photo",
+        params=CursorParams(
+            limit=params.limit, before=params.before, after=params.after
+        ),
+    )
 
 
 @attachment_router.get(

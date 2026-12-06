@@ -8,7 +8,8 @@ from sqlalchemy.dialects.postgresql import insert
 from enums import PublicRole
 from exc import CommunityNotFoundError
 from infrastructure.base import BaseRepository
-from infrastructure.models import Public, PublicMember
+from infrastructure.models import Public, PublicMember, User
+from infrastructure.repositories.relations import friend_peer_ids
 
 
 class CommunityRepository(BaseRepository[Public]):
@@ -38,6 +39,25 @@ class CommunityRepository(BaseRepository[Public]):
             select(PublicMember.public_id).where(PublicMember.user_id == viewer)
         )
         return set(result)
+
+    async def members(
+        self, public_id: UUID, limit: int, *, friends_of: UUID | None = None
+    ) -> tuple[list[User], int]:
+        """Свежие подписчики и их число; с `friends_of` — только друзья человека."""
+        conditions = [PublicMember.public_id == public_id]
+        if friends_of is not None:
+            conditions.append(PublicMember.user_id.in_(friend_peer_ids(friends_of)))
+        users = await self.session.scalars(
+            select(User)
+            .join(PublicMember, PublicMember.user_id == User.id)
+            .where(*conditions)
+            .order_by(PublicMember.id.desc())
+            .limit(limit)
+        )
+        total = await self.session.scalar(
+            select(func.count(PublicMember.id)).where(*conditions)
+        )
+        return list(users), total or 0
 
     async def subscription(self, public_id: UUID, viewer: UUID) -> tuple[int, bool]:
         count, subscribed = (

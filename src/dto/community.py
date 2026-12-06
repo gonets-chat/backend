@@ -2,6 +2,7 @@
 
 from dto.base import DTOBase
 from dto.feed import FeedPage, PostCommunity
+from dto.user import UserListItem
 
 
 class CommunityProfile(PostCommunity):
@@ -15,3 +16,12 @@ class CommunityProfile(PostCommunity):
 class CommunityPage(DTOBase):
     community: CommunityProfile
     feed: FeedPage
+
+
+class CommunityMembers(DTOBase):
+    """Последние подписчики и друзья зрителя среди них."""
+
+    members: list[UserListItem]
+    total: int
+    friends: list[UserListItem]
+    friends_total: int
