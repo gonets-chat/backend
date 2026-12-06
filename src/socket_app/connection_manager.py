@@ -69,6 +69,16 @@ class ConnectionManager(metaclass=SingletonMeta):
             return_exceptions=True,
         )
 
+    async def close_user(self, user_id: UUID) -> None:
+        """Закрывает все вкладки человека, например после блокировки."""
+        await asyncio.gather(
+            *(
+                socket.close(code=4401, reason="Session ended.")
+                for socket in tuple(self.connections.get(user_id, ()))
+            ),
+            return_exceptions=True,
+        )
+
     async def send_to_users(self, user_ids: Iterable[UUID], payload: str) -> None:
         """Отправляет payload во все вкладки пользователей.
 

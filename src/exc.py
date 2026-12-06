@@ -245,3 +245,24 @@ class AttachmentChatTypeError(BaseError):
     @property
     def message(self) -> str:
         return "Вложения доступны в личных чатах."
+
+
+@dataclass(eq=False)
+class AdminRequiredError(PermissionDeniedError):
+    @property
+    def message(self) -> str:
+        return "Раздел доступен только администраторам."
+
+
+@dataclass(eq=False)
+class AdminSelfActionError(BaseError):
+    @property
+    def message(self) -> str:
+        return "Нельзя заблокировать себя или лишить себя прав администратора."
+
+
+@dataclass(eq=False)
+class UserBannedError(BaseError):
+    @property
+    def message(self) -> str:
+        return "Аккаунт заблокирован администратором."

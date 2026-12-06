@@ -7,6 +7,7 @@ from fastapi.responses import JSONResponse
 
 from exc import (
     AccessTokenNotFoundError,
+    AdminSelfActionError,
     AttachmentChatTypeError,
     AttachmentTooLargeError,
     BaseError,
@@ -29,6 +30,7 @@ from exc import (
     PostNotFoundError,
     RefreshConflictError,
     TokenExpiredError,
+    UserBannedError,
     UsernameAlreadyExistsError,
     VerificationCodeExpiredError,
     WrongPasswordError,
@@ -71,6 +73,8 @@ EXCEPTION_RESPONSES: dict[type[Exception], ErrorResponse] = {
     AttachmentChatTypeError: ErrorResponse(status_code=status.HTTP_400_BAD_REQUEST),
     GroupTooLargeError: ErrorResponse(status_code=status.HTTP_400_BAD_REQUEST),
     WrongPasswordError: ErrorResponse(status_code=status.HTTP_403_FORBIDDEN),
+    UserBannedError: ErrorResponse(status_code=status.HTTP_403_FORBIDDEN),
+    AdminSelfActionError: ErrorResponse(status_code=status.HTTP_400_BAD_REQUEST),
     InvalidAttachmentError: ErrorResponse(
         status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE
     ),
