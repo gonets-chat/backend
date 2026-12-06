@@ -72,6 +72,17 @@ async def get_saved_feed(
     return await service.read(UUID(token.payload.sub), before, limit, saved_only=True)
 
 
+@feed_router.get("/feed/users/{user_id}", summary="Записи на странице человека")
+async def get_user_posts(
+    user_id: UUID,
+    service: FeedServiceDep,
+    token: VerifyAccessTokenDep,
+    before: UUID | None = None,
+    limit: Annotated[int, Query(ge=1, le=50)] = 25,
+) -> FeedPage:
+    return await service.read(UUID(token.payload.sub), before, limit, author_id=user_id)
+
+
 @feed_router.put("/posts/{post_id}/bookmark")
 async def save_bookmark(
     post_id: UUID,

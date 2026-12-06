@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, Query, status
 
 from api.dependencies import SessionDep, VerifyAccessTokenDep
 from api.v1.feed import get_feed_service
-from dto.community import CommunityPage, CommunityProfile
+from dto.community import CommunityMembers, CommunityPage, CommunityProfile
 from dto.feed import FeedPost, PostCreate
 from infrastructure.repositories.community import CommunityRepository
 from logic.services.community import CommunityService
@@ -38,6 +38,16 @@ async def get_community(
     limit: Annotated[int, Query(ge=1, le=50)] = 25,
 ) -> CommunityPage:
     return await service.read(slug, UUID(token.payload.sub), before, limit)
+
+
+@community_router.get("/{slug}/members", summary="Подписчики сообщества")
+async def get_members(
+    slug: str,
+    service: CommunityServiceDep,
+    token: VerifyAccessTokenDep,
+    limit: Annotated[int, Query(ge=1, le=50)] = 12,
+) -> CommunityMembers:
+    return await service.members(slug, UUID(token.payload.sub), limit)
 
 
 @community_router.put("/{slug}/subscription")

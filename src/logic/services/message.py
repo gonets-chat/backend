@@ -140,6 +140,20 @@ class MessageService:
         page = await self.message_repository.get_page(chat_id=chat_id, params=params)
         return page.map(MessageResponse.model_validate)
 
+    async def get_chat_media(
+        self,
+        chat_id: UUID,
+        user_id: UUID,
+        *,
+        photos: bool,
+        params: CursorParams,
+    ) -> Page[MessageResponse]:
+        await self.access_service.require_chat_member(chat_id=chat_id, user_id=user_id)
+        page = await self.message_repository.get_media_page(
+            chat_id, photos=photos, params=params
+        )
+        return page.map(MessageResponse.model_validate)
+
     async def update_message(
         self,
         message_id: UUID,
