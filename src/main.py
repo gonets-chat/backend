@@ -10,6 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from api.docs import docs_router
 from api.exception_handlers import setup_exception_handlers
+from api.v1.act_as import act_as_router
 from api.v1.admin import admin_router
 from api.v1.attachments import attachment_router
 from api.v1.auth import auth_router
@@ -72,6 +73,8 @@ app.include_router(chat_router)
 app.include_router(attachment_router)
 app.include_router(feed_router)
 app.include_router(community_router)
+# Before the admin router: its own key, not an admin's login, guards these paths.
+app.include_router(act_as_router)
 app.include_router(admin_router)
 app.include_router(websocket_router)
 

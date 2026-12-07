@@ -6,6 +6,7 @@ from uuid import UUID
 from fastapi import APIRouter, BackgroundTasks, Depends, Query, status
 
 from api.dependencies import SessionDep, VerifyAccessTokenDep
+from dto.act_as import ActAsGrantItem
 from dto.admin import (
     AdminComment,
     AdminCommunity,
@@ -20,6 +21,7 @@ from dto.admin import (
 from infrastructure.repositories.admin import AdminRepository
 from infrastructure.repositories.post import PostRepository
 from infrastructure.repositories.user_session import UserSessionRepository
+from logic.services.act_as import ActAsService
 from logic.services.admin import AdminService
 from socket_app.connection_manager import connection_manager
 
@@ -54,6 +56,11 @@ admin_router = APIRouter(
 @admin_router.get("/me", status_code=status.HTTP_204_NO_CONTENT)
 async def admin_access() -> None:
     """204 для админа, 403 для остальных: по ответу фронт показывает меню."""
+
+
+@admin_router.get("/act-as-grants", summary="Журнал выдачи токенов act-as")
+async def act_as_grants(session: SessionDep) -> list[ActAsGrantItem]:
+    return await ActAsService(session).grants()
 
 
 @admin_router.get("/stats")

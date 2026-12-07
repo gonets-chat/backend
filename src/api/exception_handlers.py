@@ -7,6 +7,7 @@ from fastapi.responses import JSONResponse
 
 from exc import (
     AccessTokenNotFoundError,
+    ActAsNotTestAccountError,
     AdminSelfActionError,
     AttachmentChatTypeError,
     AttachmentTooLargeError,
@@ -75,6 +76,7 @@ EXCEPTION_RESPONSES: dict[type[Exception], ErrorResponse] = {
     WrongPasswordError: ErrorResponse(status_code=status.HTTP_403_FORBIDDEN),
     UserBannedError: ErrorResponse(status_code=status.HTTP_403_FORBIDDEN),
     AdminSelfActionError: ErrorResponse(status_code=status.HTTP_400_BAD_REQUEST),
+    ActAsNotTestAccountError: ErrorResponse(status_code=status.HTTP_403_FORBIDDEN),
     InvalidAttachmentError: ErrorResponse(
         status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE
     ),

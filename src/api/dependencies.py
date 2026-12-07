@@ -63,8 +63,17 @@ def get_services_factory() -> ServicesFactory:
     return open_services
 
 
+def _request_token(request: Request) -> str | None:
+    """The access token from the cookie a browser sends, or from `Authorization: Bearer`
+    for programs (act-as tokens are given out that way)."""
+    if token := request.cookies.get("access_token"):
+        return token
+    scheme, _, credentials = request.headers.get("authorization", "").partition(" ")
+    return credentials.strip() or None if scheme.lower() == "bearer" else None
+
+
 async def verify_access_token_dep(request: Request, session: SessionDep) -> AccessToken:
-    token = request.cookies.get("access_token")
+    token = _request_token(request)
     if not token:
         raise AccessTokenNotFoundError
 

@@ -131,6 +131,8 @@ class AdminService:
                 user.banned_at = None
         if change.is_admin is not None:
             user.is_admin = change.is_admin
+        if change.is_test is not None:
+            user.is_test = change.is_test
         await self.admin.flush()
         if just_banned:
             await self.sessions.revoke_others(user.id, None)
