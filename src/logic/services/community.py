@@ -3,10 +3,21 @@
 from dataclasses import dataclass
 from uuid import UUID
 
-from dto.community import CommunityMembers, CommunityPage, CommunityProfile
+from dto.community import (
+    CommunityCreate,
+    CommunityMembers,
+    CommunityPage,
+    CommunityProfile,
+    CommunityUpdate,
+)
 from dto.feed import FeedPost, PostCreate
 from dto.user import UserListItem
-from exc import CommunityPermissionError
+from exc import (
+    CommunityCreateForbiddenError,
+    CommunityPermissionError,
+    CommunitySlugTakenError,
+)
+from infrastructure.exceptions import UserNotFoundError
 from infrastructure.models import Public
 from infrastructure.repositories.community import CommunityRepository
 from logic.services.feed import FeedService
@@ -67,6 +78,34 @@ class CommunityService:
             friends=[UserListItem.model_validate(user) for user in friends],
             friends_total=friends_total,
         )
+
+    async def create(self, viewer: UUID, obj: CommunityCreate) -> CommunityProfile:
+        """Test accounts (acting for a program) and admins may; the creator owns it."""
+        user = await self.feed.users.get_by_id(viewer)
+        if user is None:
+            raise UserNotFoundError(user_id=viewer)
+        if not (user.is_test or user.is_admin):
+            raise CommunityCreateForbiddenError(viewer)
+        public = await self.communities.create(
+            viewer, obj.slug, obj.name, obj.description, obj.category
+        )
+        if public is None:
+            raise CommunitySlugTakenError
+        return await self._profile(public, viewer)
+
+    async def update(
+        self, slug: str, viewer: UUID, obj: CommunityUpdate
+    ) -> CommunityProfile:
+        public = await self.communities.public_by_slug(slug, lock=True)
+        if public.owner_id != viewer:
+            raise CommunityPermissionError(viewer)
+        if obj.name is not None:
+            public.name = obj.name
+        if obj.description is not None:
+            public.description = obj.description or None
+        if obj.category is not None:
+            public.category = obj.category or None
+        return await self._profile(public, viewer)
 
     async def subscribe(
         self, slug: str, viewer: UUID, *, subscribed: bool

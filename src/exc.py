@@ -206,6 +206,20 @@ class CommunityPermissionError(PermissionDeniedError):
 
 
 @dataclass(eq=False)
+class CommunityCreateForbiddenError(PermissionDeniedError):
+    @property
+    def message(self) -> str:
+        return "Создавать сообщества могут тестовые аккаунты и администраторы."
+
+
+@dataclass(eq=False)
+class CommunitySlugTakenError(BaseError):
+    @property
+    def message(self) -> str:
+        return "Такой адрес сообщества уже занят."
+
+
+@dataclass(eq=False)
 class RefreshConflictError(BaseError):
     @property
     def message(self) -> str:

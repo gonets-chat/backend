@@ -92,6 +92,33 @@ class CommunityRepository(BaseRepository[Public]):
             )
         )
 
+    async def create(
+        self,
+        owner_id: UUID,
+        slug: str,
+        name: str,
+        description: str | None,
+        category: str | None,
+    ) -> Public | None:
+        """A new community, its owner the first member; None if the slug is taken."""
+        public_id = await self.session.scalar(
+            insert(Public)
+            .values(
+                owner_id=owner_id,
+                slug=slug,
+                name=name,
+                description=description or None,
+                category=category or None,
+                members_count=1,
+            )
+            .on_conflict_do_nothing(index_elements=[Public.slug])
+            .returning(Public.id)
+        )
+        if public_id is None:
+            return None
+        await self.add_member(public_id, owner_id, PublicRole.OWNER)
+        return await self.public_by_slug(slug)
+
     async def provision_gonets(self, owner_id: UUID) -> Public:
         await self.session.execute(
             insert(Public)
