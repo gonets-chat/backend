@@ -7,7 +7,13 @@ from fastapi import APIRouter, Depends, Query, status
 
 from api.dependencies import SessionDep, VerifyAccessTokenDep
 from api.v1.feed import get_feed_service
-from dto.community import CommunityMembers, CommunityPage, CommunityProfile
+from dto.community import (
+    CommunityCreate,
+    CommunityMembers,
+    CommunityPage,
+    CommunityProfile,
+    CommunityUpdate,
+)
 from dto.feed import FeedPost, PostCreate
 from infrastructure.repositories.community import CommunityRepository
 from logic.services.community import CommunityService
@@ -27,6 +33,27 @@ async def list_communities(
     service: CommunityServiceDep, token: VerifyAccessTokenDep
 ) -> list[CommunityProfile]:
     return await service.list(UUID(token.payload.sub))
+
+
+@community_router.post(
+    "",
+    status_code=status.HTTP_201_CREATED,
+    summary="Создать сообщество (тестовые аккаунты и администраторы)",
+)
+async def create_community(
+    obj: CommunityCreate, service: CommunityServiceDep, token: VerifyAccessTokenDep
+) -> CommunityProfile:
+    return await service.create(UUID(token.payload.sub), obj)
+
+
+@community_router.patch("/{slug}", summary="Изменить сообщество (владелец)")
+async def update_community(
+    slug: str,
+    obj: CommunityUpdate,
+    service: CommunityServiceDep,
+    token: VerifyAccessTokenDep,
+) -> CommunityProfile:
+    return await service.update(slug, UUID(token.payload.sub), obj)
 
 
 @community_router.get("/{slug}")
