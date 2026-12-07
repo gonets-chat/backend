@@ -266,3 +266,12 @@ class UserBannedError(BaseError):
     @property
     def message(self) -> str:
         return "Аккаунт заблокирован администратором."
+
+
+@dataclass(eq=False)
+class ActAsNotTestAccountError(BaseError):
+    user_id: UUID
+
+    @property
+    def message(self) -> str:
+        return "Действовать можно только от имени тестового аккаунта."

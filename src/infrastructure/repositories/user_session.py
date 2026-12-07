@@ -5,6 +5,7 @@ from uuid import UUID
 
 from sqlalchemy import func, select, update
 
+from config import settings
 from infrastructure.base import BaseRepository
 from infrastructure.models import UserSession
 
@@ -31,6 +32,12 @@ class UserSessionRepository(BaseRepository[UserSession]):
                     UserSession.user_id == user_id,
                     UserSession.is_blocked.is_(False),
                     UserSession.expires_at > func.now(),
+                    # Act-as sessions die the moment the switch goes off.
+                    *(
+                        ()
+                        if settings.ACT_AS_ENABLED
+                        else (UserSession.act_as.is_(False),)
+                    ),
                 )
             )
         )

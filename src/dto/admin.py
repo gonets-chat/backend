@@ -3,7 +3,7 @@
 from datetime import datetime
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, field_validator
 
 
 class AdminStats(BaseModel):
@@ -32,6 +32,13 @@ class AdminUser(BaseModel):
     email_verified_at: datetime | None = None
     is_admin: bool
     banned_at: datetime | None = None
+    is_test: bool = False
+
+    @field_validator("is_test", mode="before")
+    @classmethod
+    def unset_means_not_test(cls, value: bool | None) -> bool:  # noqa: FBT001
+        # A user not yet written to the database has no value here.
+        return bool(value)
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -93,6 +100,7 @@ class AdminPage[Item](BaseModel):
 class AdminUserUpdate(BaseModel):
     banned: bool | None = None
     is_admin: bool | None = None
+    is_test: bool | None = None
 
 
 class AdminContentUpdate(BaseModel):

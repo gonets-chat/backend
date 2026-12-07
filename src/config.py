@@ -65,6 +65,15 @@ class Settings(BaseSettings):
     DOCS_ADMIN_PASSWORD_HASH: str = ""
     DOCS_SESSION_HOURS: int = Field(default=8, ge=1)
 
+    # Действовать от имени тестовых аккаунтов (POST /admin/act-as/{user_id}),
+    # чтобы наполнить сайт. Выключено по умолчанию; ключ хранится хешем SHA-256
+    # (скрипт make_act_as_key). Выключение сразу закрывает все такие сессии.
+    ACT_AS_ENABLED: bool = False
+    ACT_AS_KEY_SHA256: str = ""
+    ACT_AS_TOKEN_MINUTES: int = Field(default=30, ge=1, le=120)
+    ACT_AS_ALLOWED_IPS: frozenset[str] = frozenset()
+    ACT_AS_REQUESTS_PER_MINUTE: int = Field(default=30, ge=1)
+
     SECRET_KEY: str = Field(min_length=32)
     ALGORITHM: str = "HS256"
 

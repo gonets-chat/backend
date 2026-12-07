@@ -77,6 +77,10 @@ class User(TimestampMixin, Base):
     banned_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    # A test account: the act-as key may act as it (POST /admin/act-as/{user_id}).
+    is_test: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default="false", nullable=False
+    )
 
     memberships: Mapped[list[ChatMember]] = relationship(
         back_populates="user", cascade="all, delete-orphan"
@@ -249,8 +253,31 @@ class UserSession(TimestampMixin, Base):
     expires_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False
     )
+    # Given out by /admin/act-as: it lives only while act-as is switched on.
+    act_as: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default="false", nullable=False
+    )
 
     user: Mapped[User] = relationship(back_populates="sessions")
+
+
+class ActAsGrant(Base):
+    """Журнал act-as: от чьего имени, когда, откуда и до какого времени выдан токен."""
+
+    __tablename__ = "act_as_grants"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid7)
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    session_id: Mapped[UUID] = mapped_column(nullable=False)
+    ip_address: Mapped[str | None] = mapped_column(String(45), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    expires_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False
+    )
 
 
 class UserRelation(TimestampMixin, Base):
