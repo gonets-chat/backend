@@ -10,6 +10,7 @@ from pydantic import ValidationError
 from dto.community import CommunityCreate, CommunityUpdate
 from exc import (
     CommunityCreateForbiddenError,
+    CommunityNotFoundError,
     CommunityPermissionError,
     CommunitySlugTakenError,
 )
@@ -121,3 +122,41 @@ async def test_owner_edits_and_an_empty_value_clears() -> None:
     assert community.name == "Киноклуб 2"
     assert community.category is None
     assert community.description == "Старое"
+
+
+@pytest.mark.asyncio
+async def test_only_the_owner_changes_the_picture() -> None:
+    owner, other = person(is_test=True), person(is_test=True)
+    service, communities = service_for(other, None)
+    communities.public_by_slug.return_value = public(owner)
+
+    with pytest.raises(CommunityPermissionError):
+        await service.change_avatar("kino-club", other.id, "image/png", b"png")
+    communities.set_avatar.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_picture_link_carries_a_version_of_its_bytes() -> None:
+    owner = person(is_test=True)
+    community = public(owner)
+    service, communities = service_for(owner, None)
+    communities.public_by_slug.return_value = community
+
+    await service.change_avatar("kino-club", owner.id, "image/png", b"one")
+    first = communities.set_avatar.await_args.args[3]
+    await service.change_avatar("kino-club", owner.id, "image/png", b"two")
+    second = communities.set_avatar.await_args.args[3]
+
+    assert first.startswith("/feed/communities/kino-club/avatar?v=")
+    assert first != second
+
+
+@pytest.mark.asyncio
+async def test_a_community_without_a_picture_has_none_to_show() -> None:
+    owner = person(is_test=True)
+    service, communities = service_for(owner, None)
+    communities.public_by_slug.return_value = public(owner)
+    communities.get_avatar.return_value = None
+
+    with pytest.raises(CommunityNotFoundError):
+        await service.avatar("kino-club")

@@ -3,9 +3,10 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Query, Response, UploadFile, status
 
-from api.dependencies import SessionDep, VerifyAccessTokenDep
+from api.dependencies import SessionDep, VerifyAccessTokenDep, verify_access_token_dep
+from api.images import read_avatar
 from api.v1.feed import get_feed_service
 from dto.community import (
     CommunityCreate,
@@ -54,6 +55,43 @@ async def update_community(
     token: VerifyAccessTokenDep,
 ) -> CommunityProfile:
     return await service.update(slug, UUID(token.payload.sub), obj)
+
+
+@community_router.post("/{slug}/avatar", summary="Загрузить картинку сообщества")
+async def upload_avatar(
+    slug: str,
+    file: UploadFile,
+    service: CommunityServiceDep,
+    token: VerifyAccessTokenDep,
+) -> CommunityProfile:
+    media_type, content = await read_avatar(file)
+    return await service.change_avatar(
+        slug, UUID(token.payload.sub), media_type, content
+    )
+
+
+@community_router.delete("/{slug}/avatar", summary="Убрать картинку сообщества")
+async def delete_avatar(
+    slug: str, service: CommunityServiceDep, token: VerifyAccessTokenDep
+) -> CommunityProfile:
+    return await service.remove_avatar(slug, UUID(token.payload.sub))
+
+
+@community_router.get(
+    "/{slug}/avatar",
+    dependencies=[Depends(verify_access_token_dep)],
+    summary="Картинка сообщества",
+)
+async def view_avatar(slug: str, service: CommunityServiceDep) -> Response:
+    media_type, content = await service.avatar(slug)
+    return Response(
+        content,
+        media_type=media_type,
+        headers={
+            "Cache-Control": "private, max-age=31536000, immutable",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
 
 
 @community_router.get("/{slug}")

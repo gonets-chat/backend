@@ -237,6 +237,18 @@ class UserAvatar(Base):
     content: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
 
 
+class PublicAvatar(Base):
+    """Картинка сообщества, отдельно от его строки, как у аватара человека."""
+
+    __tablename__ = "public_avatars"
+
+    public_id: Mapped[UUID] = mapped_column(
+        ForeignKey("publics.id", ondelete="CASCADE"), primary_key=True
+    )
+    media_type: Mapped[str] = mapped_column(String(20), nullable=False)
+    content: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+
+
 class UserSession(TimestampMixin, Base):
     __tablename__ = "user_sessions"
 

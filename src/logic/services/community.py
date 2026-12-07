@@ -1,5 +1,6 @@
 """Показывает сообщества, управляет подпиской и правами публикации."""
 
+import hashlib
 from dataclasses import dataclass
 from uuid import UUID
 
@@ -14,6 +15,7 @@ from dto.feed import FeedPost, PostCreate
 from dto.user import UserListItem
 from exc import (
     CommunityCreateForbiddenError,
+    CommunityNotFoundError,
     CommunityPermissionError,
     CommunitySlugTakenError,
 )
@@ -96,9 +98,7 @@ class CommunityService:
     async def update(
         self, slug: str, viewer: UUID, obj: CommunityUpdate
     ) -> CommunityProfile:
-        public = await self.communities.public_by_slug(slug, lock=True)
-        if public.owner_id != viewer:
-            raise CommunityPermissionError(viewer)
+        public = await self._owned(slug, viewer)
         if obj.name is not None:
             public.name = obj.name
         if obj.description is not None:
@@ -106,6 +106,35 @@ class CommunityService:
         if obj.category is not None:
             public.category = obj.category or None
         return await self._profile(public, viewer)
+
+    async def _owned(self, slug: str, viewer: UUID) -> Public:
+        public = await self.communities.public_by_slug(slug, lock=True)
+        if public.owner_id != viewer:
+            raise CommunityPermissionError(viewer)
+        return public
+
+    async def change_avatar(
+        self, slug: str, viewer: UUID, media_type: str, content: bytes
+    ) -> CommunityProfile:
+        """The owner's picture; the version in its link makes browsers load it anew."""
+        public = await self._owned(slug, viewer)
+        version = hashlib.sha256(content).hexdigest()[:10]
+        await self.communities.set_avatar(
+            public, media_type, content, f"/feed/communities/{slug}/avatar?v={version}"
+        )
+        return await self._profile(public, viewer)
+
+    async def remove_avatar(self, slug: str, viewer: UUID) -> CommunityProfile:
+        public = await self._owned(slug, viewer)
+        await self.communities.remove_avatar(public)
+        return await self._profile(public, viewer)
+
+    async def avatar(self, slug: str) -> tuple[str, bytes]:
+        public = await self.communities.public_by_slug(slug)
+        avatar = await self.communities.get_avatar(public.id)
+        if avatar is None:
+            raise CommunityNotFoundError
+        return avatar.media_type, avatar.content
 
     async def subscribe(
         self, slug: str, viewer: UUID, *, subscribed: bool
