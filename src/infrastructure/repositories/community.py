@@ -8,7 +8,7 @@ from sqlalchemy.dialects.postgresql import insert
 from enums import PublicRole
 from exc import CommunityNotFoundError
 from infrastructure.base import BaseRepository
-from infrastructure.models import Public, PublicMember, User
+from infrastructure.models import Public, PublicAvatar, PublicMember, User
 from infrastructure.repositories.relations import friend_peer_ids
 
 
@@ -118,6 +118,32 @@ class CommunityRepository(BaseRepository[Public]):
             return None
         await self.add_member(public_id, owner_id, PublicRole.OWNER)
         return await self.public_by_slug(slug)
+
+    async def set_avatar(
+        self, public: Public, media_type: str, content: bytes, url: str
+    ) -> None:
+        avatar = await self.session.get(PublicAvatar, public.id)
+        if avatar is None:
+            self.session.add(
+                PublicAvatar(
+                    public_id=public.id, media_type=media_type, content=content
+                )
+            )
+        else:
+            avatar.media_type = media_type
+            avatar.content = content
+        public.avatar_url = url
+        await self.session.flush()
+
+    async def remove_avatar(self, public: Public) -> None:
+        avatar = await self.session.get(PublicAvatar, public.id)
+        if avatar is not None:
+            await self.session.delete(avatar)
+        public.avatar_url = None
+        await self.session.flush()
+
+    async def get_avatar(self, public_id: UUID) -> PublicAvatar | None:
+        return await self.session.get(PublicAvatar, public_id)
 
     async def provision_gonets(self, owner_id: UUID) -> Public:
         await self.session.execute(

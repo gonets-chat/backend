@@ -12,6 +12,7 @@ from api.dependencies import (
     VerifyAccessTokenDep,
     verify_access_token_dep,
 )
+from api.images import read_avatar
 from dto.user import (
     AccountResponse,
     EmailChange,
@@ -21,9 +22,6 @@ from dto.user import (
     UserListItem,
     UserResponse,
 )
-from exc import AttachmentTooLargeError, InvalidAttachmentError
-
-AVATAR_LIMIT = 3 * 1024 * 1024
 
 user_router = APIRouter(prefix="/users", tags=["Users"])
 
@@ -126,25 +124,13 @@ async def change_password(
     await auth_service.revoke_other_sessions(user_id, token.payload.sid)
 
 
-def _image_type(content: bytes) -> str:
-    if content.startswith(b"\xff\xd8\xff"):
-        return "image/jpeg"
-    if content.startswith(b"\x89PNG\r\n\x1a\n"):
-        return "image/png"
-    if content.startswith(b"RIFF") and content[8:12] == b"WEBP":
-        return "image/webp"
-    raise InvalidAttachmentError
-
-
 @user_router.post("/me/avatar", summary="Загрузить свой аватар")
 async def upload_avatar(
     file: UploadFile, user_service: UserServiceDep, token: VerifyAccessTokenDep
 ) -> UserListItem:
-    content = await file.read(AVATAR_LIMIT + 1)
-    if len(content) > AVATAR_LIMIT:
-        raise AttachmentTooLargeError
+    media_type, content = await read_avatar(file)
     return await user_service.change_avatar(
-        UUID(token.payload.sub), _image_type(content), content
+        UUID(token.payload.sub), media_type, content
     )
 
 
