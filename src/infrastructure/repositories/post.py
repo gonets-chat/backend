@@ -19,7 +19,6 @@ from infrastructure.models import (
     PostMedia,
     PostMediaFile,
     Public,
-    PublicMember,
     User,
 )
 
@@ -97,18 +96,7 @@ class PostRepository(BaseRepository[Post]):
         elif author_id is not None:
             # A person's wall: their own posts, not the ones in communities.
             query = query.where(Post.author_id == author_id, Post.public_id.is_(None))
-        else:
-            subscribed = (
-                select(PublicMember.id)
-                .where(
-                    PublicMember.public_id == Post.public_id,
-                    PublicMember.user_id == user_id,
-                )
-                .exists()
-            )
-            query = query.where(
-                or_(Post.public_id.is_(None), Public.owner_id == user_id, subscribed)
-            )
+        # The main feed: everyone's walls and every open community, subscribed or not.
 
         rows = list(await self.session.execute(query))
         images = await self.images([post.id for post, *_ in rows])
