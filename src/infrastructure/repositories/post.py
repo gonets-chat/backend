@@ -3,7 +3,7 @@
 from collections.abc import Sequence
 from uuid import UUID, uuid7
 
-from sqlalchemy import ColumnElement, delete, func, or_, select
+from sqlalchemy import ColumnElement, delete, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 
 from dto.feed import FeedPost, PostCommentItem, PostCommunity, PostReaction
@@ -112,6 +112,8 @@ class PostRepository(BaseRepository[Post]):
                 comments_count=comment_count,
                 saved=viewer_saved,
                 images=images.get(post.id, []),
+                can_delete=post.author_id == user_id
+                or (public is not None and public.owner_id == user_id),
             )
             for (
                 post,
@@ -302,6 +304,22 @@ class PostRepository(BaseRepository[Post]):
         self.session.add(comment)
         await self.session.flush()
         return comment
+
+    async def community_owner(self, public_id: UUID) -> UUID | None:
+        return await self.session.scalar(
+            select(Public.owner_id).where(Public.id == public_id)
+        )
+
+    async def delete_post(self, post: Post) -> None:
+        """Hides the post; a community's post count goes down with it."""
+        post.is_deleted = True
+        if post.public_id is not None:
+            await self.session.execute(
+                update(Public)
+                .where(Public.id == post.public_id, Public.posts_count > 0)
+                .values(posts_count=Public.posts_count - 1)
+            )
+        await self.session.flush()
 
     async def delete_comment(self, comment: PostComment) -> None:
         comment.is_deleted = True

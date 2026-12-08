@@ -20,6 +20,7 @@ from exc import (
     PostCommentNotFoundError,
     PostCommentPermissionError,
     PostNotFoundError,
+    PostPermissionError,
 )
 from infrastructure.exceptions import UserNotFoundError
 from infrastructure.models import Public
@@ -97,6 +98,7 @@ class FeedService:
             likes_count=0,
             liked=False,
             images=links.get(post.id, []),
+            can_delete=True,
         )
 
     async def media(self, post_id: UUID, media_id: UUID) -> tuple[str, bytes]:
@@ -119,6 +121,16 @@ class FeedService:
                 post_id, user_id, saved=saved, legacy=legacy
             )
         )
+
+    async def delete_post(self, post_id: UUID, user_id: UUID) -> None:
+        """The author removes their post; a community's owner, any post in it."""
+        post = await self.posts.public_post(post_id, lock=True)
+        if post.author_id != user_id and (
+            post.public_id is None
+            or await self.posts.community_owner(post.public_id) != user_id
+        ):
+            raise PostPermissionError(user_id)
+        await self.posts.delete_post(post)
 
     async def read_comments(
         self, post_id: UUID, before: UUID | None, limit: int
