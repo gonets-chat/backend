@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 from uuid import UUID
 
+from dto.e2e import E2EPayload
 from dto.message import (
     AttachmentInfo,
     AttachmentMessageCreate,
@@ -16,6 +17,8 @@ from dto.pagination import CursorParams, Page
 from enums import ChatType
 from exc import (
     AttachmentChatTypeError,
+    E2EMembersChangedError,
+    E2ERequiredError,
     MessageNotFoundError,
     ReadReceiptPermissionError,
 )
@@ -27,6 +30,16 @@ from logic.services.chat_access import ChatAccessService
 class MessageService:
     message_repository: MessageRepository
     access_service: ChatAccessService
+
+    async def _check_cipher(self, chat_id: UUID, e2e: E2EPayload | None) -> None:
+        """Ключ сообщения должен быть у каждого участника чата — и только у них."""
+        if e2e is None:
+            return
+        members = await self.access_service.chat_member_repository.get_member_ids(
+            chat_id
+        )
+        if set(e2e.keys) != members:
+            raise E2EMembersChangedError
 
     async def _reply_snapshot(
         self, chat_id: UUID, reply_to_id: UUID | None
@@ -55,6 +68,7 @@ class MessageService:
             chat_id=obj.chat_id,
             user_id=sender_id,
         )
+        await self._check_cipher(obj.chat_id, obj.e2e)
         reply = await self._reply_snapshot(obj.chat_id, obj.reply_to_id)
         created = await self.message_repository.create(
             obj=obj, sender_id=sender_id, reply=reply
@@ -70,6 +84,9 @@ class MessageService:
         if source is None:
             raise MessageNotFoundError(message_id=obj.message_id)
         await self.access_service.require_chat_member(source.chat_id, user_id)
+        if source.e2e is not None and obj.e2e is None:
+            raise E2ERequiredError
+        await self._check_cipher(chat_id, obj.e2e)
 
         attachment = None
         file = (source.attachments or {}).get("file")
@@ -87,7 +104,10 @@ class MessageService:
         )
         created = await self.message_repository.create(
             AttachmentMessageCreate(
-                chat_id=chat_id, client_id=obj.client_id, text=source.text
+                chat_id=chat_id,
+                client_id=obj.client_id,
+                text="" if obj.e2e else source.text,
+                e2e=obj.e2e,
             ),
             user_id,
             attachment,
@@ -106,6 +126,7 @@ class MessageService:
         chat = await self.access_service.chat_repository.get_by_id(obj.chat_id)
         if chat is None or chat.type != ChatType.DIRECT:
             raise AttachmentChatTypeError
+        await self._check_cipher(obj.chat_id, obj.e2e)
         reply = await self._reply_snapshot(obj.chat_id, obj.reply_to_id)
         created = await self.message_repository.create(
             obj, sender_id, (info, content), reply=reply
@@ -160,12 +181,15 @@ class MessageService:
         obj_in: MessageUpdateDTO,
         user_id: UUID,
     ) -> MessageResponse:
-        await self.access_service.require_message_author(
+        message = await self.access_service.require_message_author(
             message_id=message_id,
             user_id=user_id,
         )
         if obj_in.is_read is not None:
             raise ReadReceiptPermissionError(user_id=user_id)
+        if message.e2e is not None and obj_in.text is not None:
+            raise E2ERequiredError
+        await self._check_cipher(message.chat_id, obj_in.e2e)
         normalized_obj = obj_in.model_copy(update={"message_id": message_id})
         updated = await self.message_repository.update(obj_in=normalized_obj)
         if updated is None:

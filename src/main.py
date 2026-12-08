@@ -16,6 +16,7 @@ from api.v1.attachments import attachment_router
 from api.v1.auth import auth_router
 from api.v1.chat import chat_router
 from api.v1.community import community_router
+from api.v1.e2e import e2e_router
 from api.v1.feed import feed_router
 from api.v1.friends import friends_router
 from api.v1.user import user_router
@@ -71,6 +72,7 @@ app.include_router(user_router)
 app.include_router(auth_router)
 app.include_router(chat_router)
 app.include_router(attachment_router)
+app.include_router(e2e_router)
 app.include_router(feed_router)
 app.include_router(community_router)
 # Before the admin router: its own key, not an admin's login, guards these paths.

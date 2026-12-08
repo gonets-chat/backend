@@ -15,6 +15,7 @@ from enums import WSCommandType
 from exc import (
     BaseError,
     ChatNotFoundError,
+    E2EMembersChangedError,
     MessageNotFoundError,
     PermissionDeniedError,
 )
@@ -76,7 +77,11 @@ class EventsManager:
         except (ChatNotFoundError, MessageNotFoundError, UserNotFoundError) as exc:
             return command_error("not_found", exc.message)
         except BaseError as exc:
-            return command_error("bad_request", exc.message)
+            # Состав чата сменился — браузер возьмёт свежие ключи и зашифрует заново.
+            changed = isinstance(exc, E2EMembersChangedError)
+            return command_error(
+                "keys_changed" if changed else "bad_request", exc.message
+            )
         except Exception:
             logger.exception(
                 "Failed to handle WebSocket command %s from user %s.",

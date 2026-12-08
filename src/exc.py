@@ -310,3 +310,24 @@ class TooManyImagesError(BaseError):
     @property
     def message(self) -> str:
         return "Можно приложить не больше 10 картинок."
+
+
+@dataclass(eq=False)
+class E2EMembersChangedError(BaseError):
+    @property
+    def message(self) -> str:
+        return "Состав чата изменился: обновите ключи участников и отправьте снова."
+
+
+@dataclass(eq=False)
+class E2ERequiredError(BaseError):
+    @property
+    def message(self) -> str:
+        return "Зашифрованное сообщение можно изменить или переслать только в шифре."
+
+
+@dataclass(eq=False)
+class E2EKeyNotFoundError(BaseError):
+    @property
+    def message(self) -> str:
+        return "Шифрование ещё не включено."

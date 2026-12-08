@@ -6,8 +6,10 @@ from urllib.parse import quote
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Form, Query, Response, UploadFile, status
+from pydantic import ValidationError
 
 from api.dependencies import MessageServiceDep, ServicesFactoryDep, VerifyAccessTokenDep
+from dto.e2e import E2EPayload
 from dto.message import (
     AttachmentInfo,
     AttachmentMessageCreate,
@@ -22,6 +24,8 @@ from socket_app.connection_manager import connection_manager
 
 attachment_router = APIRouter(prefix="/chat", tags=["Chat"])
 ATTACHMENT_LIMIT = 10 * 1024 * 1024
+# Шифр файла длиннее самого файла на метку AES-GCM.
+E2E_OVERHEAD = 16
 
 
 class MediaParams(CursorParams):
@@ -34,6 +38,21 @@ class AttachmentForm:
     client_id: Annotated[UUID, Form()]
     text: Annotated[str, Form(max_length=4_000)] = ""
     reply_to_id: Annotated[UUID | None, Form()] = None
+    # Зашифрованный файл: шифр сообщения (JSON) и тип файла, который сервер
+    # по зашифрованным байтам не узнает. Имя файла — внутри шифра.
+    e2e: Annotated[str | None, Form(max_length=40_000)] = None
+    media_type: Annotated[str | None, Form()] = None
+
+
+def read_encrypted(form: AttachmentForm, content: bytes) -> AttachmentInfo:
+    if len(content) > ATTACHMENT_LIMIT + E2E_OVERHEAD:
+        raise AttachmentTooLargeError
+    try:
+        return AttachmentInfo(
+            name="Вложение", media_type=form.media_type, size=len(content)
+        )
+    except ValidationError as error:
+        raise InvalidAttachmentError from error
 
 
 async def read_attachment(file: UploadFile) -> tuple[AttachmentInfo, bytes]:
@@ -69,7 +88,12 @@ async def send_attachment(
     token: VerifyAccessTokenDep,
     services_factory: ServicesFactoryDep,
 ) -> MessageResponse:
-    info, content = await read_attachment(form.file)
+    e2e = E2EPayload.model_validate_json(form.e2e) if form.e2e else None
+    if e2e is None:
+        info, content = await read_attachment(form.file)
+    else:
+        content = await form.file.read(ATTACHMENT_LIMIT + E2E_OVERHEAD + 1)
+        info = read_encrypted(form, content)
     async with services_factory() as services:
         message = await services.message.create_attachment_message(
             AttachmentMessageCreate(
@@ -77,6 +101,7 @@ async def send_attachment(
                 client_id=form.client_id,
                 text=form.text,
                 reply_to_id=form.reply_to_id,
+                e2e=e2e,
             ),
             UUID(token.payload.sub),
             info,

@@ -31,6 +31,7 @@ class MessageRepository(BaseRepository[Message]):
         reply: dict | None = None,
         forwarded_from: str | None = None,
     ) -> Message:
+        e2e = obj.e2e.model_dump(mode="json") if obj.e2e is not None else None
         if obj.client_id is not None:
             stmt = (
                 insert(self.model)
@@ -44,6 +45,7 @@ class MessageRepository(BaseRepository[Message]):
                     else None,
                     reply=reply,
                     forwarded_from=forwarded_from,
+                    e2e=e2e,
                 )
                 .on_conflict_do_nothing(constraint="uq_message_client_id")
                 .returning(self.model)
@@ -71,6 +73,7 @@ class MessageRepository(BaseRepository[Message]):
             text=obj.text,
             reply=reply,
             forwarded_from=forwarded_from,
+            e2e=e2e,
         )
         return await self._create_with_object(obj=message)
 
@@ -168,6 +171,9 @@ class MessageRepository(BaseRepository[Message]):
 
         if obj_in.text is not None and message.text != obj_in.text:
             message.text = obj_in.text
+            message.edited_at = datetime.now(UTC)
+        if obj_in.e2e is not None:
+            message.e2e = obj_in.e2e.model_dump(mode="json")
             message.edited_at = datetime.now(UTC)
 
         await self.session.flush()

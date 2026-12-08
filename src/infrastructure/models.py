@@ -202,6 +202,9 @@ class Message(TimestampMixin, Base):
     reply: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     # Имя автора исходного сообщения, если это пересылка.
     forwarded_from: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    # Сквозное шифрование: шифр текста и ключ сообщения для каждого участника.
+    # Сервер не может расшифровать; поле text при этом пустое.
+    e2e: Mapped[dict | None] = mapped_column(JSON(none_as_null=True), nullable=True)
     is_read: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
     chat: Mapped[Chat] = relationship(back_populates="messages")
@@ -214,6 +217,21 @@ class Message(TimestampMixin, Base):
             "chat_id", "sender_id", "client_id", name="uq_message_client_id"
         ),
     )
+
+
+class UserKey(TimestampMixin, Base):
+    """Открытый ключ человека для сквозного шифрования и резервная копия закрытого.
+
+    Копия зашифрована паролем, который знает только человек: сервер её не откроет.
+    """
+
+    __tablename__ = "user_keys"
+
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    public_key: Mapped[str] = mapped_column(String(120), nullable=False)
+    backup: Mapped[dict] = mapped_column(JSON, nullable=False)
 
 
 class MessageFile(Base):
