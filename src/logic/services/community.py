@@ -1,6 +1,7 @@
 """Показывает сообщества, управляет подпиской и правами публикации."""
 
 import hashlib
+from collections.abc import Sequence
 from dataclasses import dataclass
 from uuid import UUID
 
@@ -11,7 +12,7 @@ from dto.community import (
     CommunityProfile,
     CommunityUpdate,
 )
-from dto.feed import FeedPost, PostCreate
+from dto.feed import FeedPost
 from dto.user import UserListItem
 from exc import (
     CommunityCreateForbiddenError,
@@ -146,10 +147,16 @@ class CommunityService:
             )
         return await self._profile(public, viewer)
 
-    async def publish(self, slug: str, viewer: UUID, obj: PostCreate) -> FeedPost:
+    async def publish(
+        self,
+        slug: str,
+        viewer: UUID,
+        content: str,
+        images: Sequence[tuple[str, bytes]] = (),
+    ) -> FeedPost:
         public = await self.communities.public_by_slug(slug, lock=True)
         if public.owner_id != viewer:
             raise CommunityPermissionError(viewer)
-        post = await self.feed.publish(viewer, obj, public=public)
+        post = await self.feed.publish(viewer, content, public=public, images=images)
         public.posts_count += 1
         return post

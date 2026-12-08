@@ -1,13 +1,14 @@
 """Хранит личные посты, записи сообществ, комментарии, лайки и закладки."""
 
-from uuid import UUID
+from collections.abc import Sequence
+from uuid import UUID, uuid7
 
 from sqlalchemy import ColumnElement, delete, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 
 from dto.feed import FeedPost, PostCommentItem, PostCommunity, PostReaction
 from dto.user import UserListItem
-from enums import PostVisibility
+from enums import MediaType, PostVisibility
 from exc import PostNotFoundError
 from infrastructure.base import BaseRepository
 from infrastructure.models import (
@@ -15,6 +16,8 @@ from infrastructure.models import (
     PostBookmark,
     PostComment,
     PostLike,
+    PostMedia,
+    PostMediaFile,
     Public,
     PublicMember,
     User,
@@ -107,7 +110,8 @@ class PostRepository(BaseRepository[Post]):
                 or_(Post.public_id.is_(None), Public.owner_id == user_id, subscribed)
             )
 
-        rows = await self.session.execute(query)
+        rows = list(await self.session.execute(query))
+        images = await self.images([post.id for post, *_ in rows])
         return [
             FeedPost(
                 id=post.id,
@@ -119,6 +123,7 @@ class PostRepository(BaseRepository[Post]):
                 liked=viewer_liked,
                 comments_count=comment_count,
                 saved=viewer_saved,
+                images=images.get(post.id, []),
             )
             for (
                 post,
@@ -132,10 +137,66 @@ class PostRepository(BaseRepository[Post]):
         ]
 
     async def create(
-        self, author_id: UUID, content: str, *, public_id: UUID | None = None
+        self,
+        author_id: UUID,
+        content: str,
+        *,
+        public_id: UUID | None = None,
+        images: Sequence[tuple[str, bytes]] = (),
     ) -> Post:
-        post = Post(author_id=author_id, content=content, public_id=public_id)
-        return await self._create_with_object(post)
+        """A post with its pictures, in the order given: (content type, bytes) each."""
+        post = await self._create_with_object(
+            Post(author_id=author_id, content=content, public_id=public_id)
+        )
+        for position, (content_type, data) in enumerate(images):
+            media_id = uuid7()
+            self.session.add(
+                PostMedia(
+                    id=media_id,
+                    post_id=post.id,
+                    media_type=MediaType.IMAGE,
+                    url=f"/posts/{post.id}/media/{media_id}",
+                    position=position,
+                )
+            )
+            self.session.add(
+                PostMediaFile(
+                    media_id=media_id, content_type=content_type, content=data
+                )
+            )
+        if images:
+            await self.session.flush()
+        return post
+
+    async def images(self, post_ids: Sequence[UUID]) -> dict[UUID, list[str]]:
+        """The links to each post's pictures, in order."""
+        if not post_ids:
+            return {}
+        rows = await self.session.execute(
+            select(PostMedia.post_id, PostMedia.url)
+            .where(
+                PostMedia.post_id.in_(post_ids),
+                PostMedia.media_type == MediaType.IMAGE,
+            )
+            .order_by(PostMedia.post_id, PostMedia.position)
+        )
+        found: dict[UUID, list[str]] = {}
+        for post_id, url in rows:
+            found.setdefault(post_id, []).append(url)
+        return found
+
+    async def media_file(self, post_id: UUID, media_id: UUID) -> PostMediaFile | None:
+        """A visible post's picture; None for a hidden post or a wrong pair."""
+        return await self.session.scalar(
+            select(PostMediaFile)
+            .join(PostMedia, PostMedia.id == PostMediaFile.media_id)
+            .join(Post, Post.id == PostMedia.post_id)
+            .where(
+                PostMediaFile.media_id == media_id,
+                PostMedia.post_id == post_id,
+                *visible_posts(),
+            )
+        )
 
     async def set_like(
         self, post_id: UUID, user_id: UUID, *, liked: bool

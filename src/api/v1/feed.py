@@ -3,9 +3,20 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    Query,
+    Response,
+    UploadFile,
+    status,
+)
 
 from api.dependencies import SessionDep, VerifyAccessTokenDep, verify_access_token_dep
+from api.images import read_post_images
 from dto.feed import (
     BookmarkState,
     CommentCount,
@@ -45,7 +56,41 @@ async def get_feed(
 async def publish(
     obj: PostCreate, service: FeedServiceDep, token: VerifyAccessTokenDep
 ) -> FeedPost:
-    return await service.publish(UUID(token.payload.sub), obj)
+    return await service.publish(UUID(token.payload.sub), obj.content)
+
+
+@feed_router.post(
+    "/posts/photos",
+    status_code=status.HTTP_201_CREATED,
+    summary="Пост и картинки: форма, поля content и files",
+)
+async def publish_with_photos(
+    service: FeedServiceDep,
+    token: VerifyAccessTokenDep,
+    files: Annotated[list[UploadFile], File()],
+    content: Annotated[str, Form(max_length=4000)] = "",
+) -> FeedPost:
+    images = await read_post_images(files)
+    return await service.publish(UUID(token.payload.sub), content, images=images)
+
+
+@feed_router.get(
+    "/posts/{post_id}/media/{media_id}",
+    dependencies=[Depends(verify_access_token_dep)],
+    summary="Картинка поста",
+)
+async def view_media(
+    post_id: UUID, media_id: UUID, service: FeedServiceDep
+) -> Response:
+    content_type, content = await service.media(post_id, media_id)
+    return Response(
+        content,
+        media_type=content_type,
+        headers={
+            "Cache-Control": "private, max-age=31536000, immutable",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
 
 
 @feed_router.put("/posts/{post_id}/like")

@@ -2,9 +2,12 @@
 
 from fastapi import UploadFile
 
-from exc import AttachmentTooLargeError, InvalidAttachmentError
+from exc import AttachmentTooLargeError, InvalidAttachmentError, TooManyImagesError
 
 AVATAR_LIMIT = 3 * 1024 * 1024
+# A post's pictures, all together: nginx lets 11 MB through, the form takes a little.
+POST_IMAGES_LIMIT = 10 * 1024 * 1024
+POST_IMAGES_MAX = 10
 
 
 def image_type(content: bytes) -> str:
@@ -23,3 +26,18 @@ async def read_avatar(file: UploadFile) -> tuple[str, bytes]:
     if len(content) > AVATAR_LIMIT:
         raise AttachmentTooLargeError
     return image_type(content), content
+
+
+async def read_post_images(files: list[UploadFile]) -> list[tuple[str, bytes]]:
+    """Up to 10 pictures, 10 MB in all: 422 for more, 413 past it, 415 for others."""
+    if len(files) > POST_IMAGES_MAX:
+        raise TooManyImagesError
+    images: list[tuple[str, bytes]] = []
+    left = POST_IMAGES_LIMIT
+    for file in files:
+        content = await file.read(left + 1)
+        if len(content) > left:
+            raise AttachmentTooLargeError
+        left -= len(content)
+        images.append((image_type(content), content))
+    return images

@@ -3,10 +3,19 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, Response, UploadFile, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    Query,
+    Response,
+    UploadFile,
+    status,
+)
 
 from api.dependencies import SessionDep, VerifyAccessTokenDep, verify_access_token_dep
-from api.images import read_avatar
+from api.images import read_avatar, read_post_images
 from api.v1.feed import get_feed_service
 from dto.community import (
     CommunityCreate,
@@ -136,4 +145,20 @@ async def publish(
     service: CommunityServiceDep,
     token: VerifyAccessTokenDep,
 ) -> FeedPost:
-    return await service.publish(slug, UUID(token.payload.sub), obj)
+    return await service.publish(slug, UUID(token.payload.sub), obj.content)
+
+
+@community_router.post(
+    "/{slug}/posts/photos",
+    status_code=status.HTTP_201_CREATED,
+    summary="Пост сообщества и картинки: форма, поля content и files",
+)
+async def publish_with_photos(
+    slug: str,
+    service: CommunityServiceDep,
+    token: VerifyAccessTokenDep,
+    files: Annotated[list[UploadFile], File()],
+    content: Annotated[str, Form(max_length=4000)] = "",
+) -> FeedPost:
+    images = await read_post_images(files)
+    return await service.publish(slug, UUID(token.payload.sub), content, images)

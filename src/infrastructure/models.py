@@ -435,6 +435,18 @@ class PostMedia(TimestampMixin, Base):
     __table_args__ = (Index("ix_post_media_post_position", "post_id", "position"),)
 
 
+class PostMediaFile(Base):
+    """Байты картинки поста, отдельно от её строки в post_media."""
+
+    __tablename__ = "post_media_files"
+
+    media_id: Mapped[UUID] = mapped_column(
+        ForeignKey("post_media.id", ondelete="CASCADE"), primary_key=True
+    )
+    content_type: Mapped[str] = mapped_column(String(20), nullable=False)
+    content: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+
+
 class PostLike(TimestampMixin, Base):
     __tablename__ = "post_likes"
 
