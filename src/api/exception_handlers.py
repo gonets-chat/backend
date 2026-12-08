@@ -21,6 +21,7 @@ from exc import (
     DatabaseWriteError,
     DirectChatSelfError,
     EmailAlreadyExistsError,
+    EmptyPostError,
     FriendshipConflictError,
     GroupTooLargeError,
     InvalidAttachmentError,
@@ -33,6 +34,7 @@ from exc import (
     PostNotFoundError,
     RefreshConflictError,
     TokenExpiredError,
+    TooManyImagesError,
     UserBannedError,
     UsernameAlreadyExistsError,
     VerificationCodeExpiredError,
@@ -79,6 +81,8 @@ EXCEPTION_RESPONSES: dict[type[Exception], ErrorResponse] = {
     UserBannedError: ErrorResponse(status_code=status.HTTP_403_FORBIDDEN),
     AdminSelfActionError: ErrorResponse(status_code=status.HTTP_400_BAD_REQUEST),
     ActAsNotTestAccountError: ErrorResponse(status_code=status.HTTP_403_FORBIDDEN),
+    EmptyPostError: ErrorResponse(status_code=422),
+    TooManyImagesError: ErrorResponse(status_code=422),
     InvalidAttachmentError: ErrorResponse(
         status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE
     ),

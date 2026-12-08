@@ -1,5 +1,6 @@
 """Публикует записи и обслуживает ленту, реакции, комментарии и закладки."""
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from uuid import UUID
 
@@ -11,11 +12,15 @@ from dto.feed import (
     CommentPage,
     FeedPage,
     FeedPost,
-    PostCreate,
     PostReaction,
 )
 from dto.user import UserListItem
-from exc import PostCommentNotFoundError, PostCommentPermissionError, PostNotFoundError
+from exc import (
+    EmptyPostError,
+    PostCommentNotFoundError,
+    PostCommentPermissionError,
+    PostNotFoundError,
+)
 from infrastructure.exceptions import UserNotFoundError
 from infrastructure.models import Public
 from infrastructure.repositories.post import (
@@ -65,12 +70,24 @@ class FeedService:
         )
 
     async def publish(
-        self, user_id: UUID, obj: PostCreate, *, public: Public | None = None
+        self,
+        user_id: UUID,
+        content: str,
+        *,
+        public: Public | None = None,
+        images: Sequence[tuple[str, bytes]] = (),
     ) -> FeedPost:
+        """A post of text, pictures or both; at least one of them."""
+        if not content.strip() and not images:
+            raise EmptyPostError
         viewer = await self.viewer(user_id)
         post = await self.posts.create(
-            user_id, obj.content, public_id=public.id if public else None
+            user_id,
+            content,
+            public_id=public.id if public else None,
+            images=images,
         )
+        links = await self.posts.images([post.id]) if images else {}
         return FeedPost(
             id=post.id,
             content=post.content,
@@ -79,7 +96,14 @@ class FeedService:
             community=post_community(public) if public else None,
             likes_count=0,
             liked=False,
+            images=links.get(post.id, []),
         )
+
+    async def media(self, post_id: UUID, media_id: UUID) -> tuple[str, bytes]:
+        file = await self.posts.media_file(post_id, media_id)
+        if file is None:
+            raise PostNotFoundError
+        return file.content_type, file.content
 
     async def react(self, post_id: UUID, user_id: UUID, *, liked: bool) -> PostReaction:
         reaction = await self.posts.set_like(post_id, user_id, liked=liked)

@@ -289,3 +289,17 @@ class ActAsNotTestAccountError(BaseError):
     @property
     def message(self) -> str:
         return "Действовать можно только от имени тестового аккаунта."
+
+
+@dataclass(eq=False)
+class EmptyPostError(BaseError):
+    @property
+    def message(self) -> str:
+        return "Добавьте текст или хотя бы одну картинку."
+
+
+@dataclass(eq=False)
+class TooManyImagesError(BaseError):
+    @property
+    def message(self) -> str:
+        return "Можно приложить не больше 10 картинок."
