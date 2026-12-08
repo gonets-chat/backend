@@ -4,7 +4,7 @@
 from datetime import UTC, datetime
 from io import BytesIO
 from unittest.mock import AsyncMock
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from fastapi import UploadFile
@@ -15,6 +15,7 @@ from exc import (
     EmptyPostError,
     InvalidAttachmentError,
     PostNotFoundError,
+    PostPermissionError,
     TooManyImagesError,
 )
 from infrastructure.models import Post, User
@@ -101,3 +102,41 @@ async def test_a_hidden_or_wrong_picture_is_not_found() -> None:
 
     with pytest.raises(PostNotFoundError):
         await service.media(uuid4(), uuid4())
+
+
+def stored_post(author_id: UUID, public_id: UUID | None = None) -> Post:
+    return Post(
+        id=uuid4(),
+        author_id=author_id,
+        public_id=public_id,
+        content="запись",
+        created_at=datetime.now(UTC),
+    )
+
+
+@pytest.mark.asyncio
+async def test_the_author_deletes_their_post() -> None:
+    service, posts, viewer = feed_service()
+    post = stored_post(viewer.id)
+    posts.public_post.return_value = post
+    await service.delete_post(post.id, viewer.id)
+    posts.delete_post.assert_awaited_once_with(post)
+
+
+@pytest.mark.asyncio
+async def test_someone_else_cannot_delete_a_wall_post() -> None:
+    service, posts, viewer = feed_service()
+    posts.public_post.return_value = stored_post(uuid4())
+    with pytest.raises(PostPermissionError):
+        await service.delete_post(uuid4(), viewer.id)
+    posts.delete_post.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_a_community_owner_deletes_any_post_in_it() -> None:
+    service, posts, viewer = feed_service()
+    post = stored_post(uuid4(), public_id=uuid4())
+    posts.public_post.return_value = post
+    posts.community_owner.return_value = viewer.id
+    await service.delete_post(post.id, viewer.id)
+    posts.delete_post.assert_awaited_once_with(post)

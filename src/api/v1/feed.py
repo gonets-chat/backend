@@ -172,6 +172,17 @@ async def add_comment(
     return await service.add_comment(post_id, UUID(token.payload.sub), obj)
 
 
+@feed_router.delete(
+    "/posts/{post_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Удалить запись (автор или владелец сообщества)",
+)
+async def delete_post(
+    post_id: UUID, service: FeedServiceDep, token: VerifyAccessTokenDep
+) -> None:
+    await service.delete_post(post_id, UUID(token.payload.sub))
+
+
 @feed_router.delete("/posts/{post_id}/comments/{comment_id}")
 async def delete_comment(
     post_id: UUID,

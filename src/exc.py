@@ -134,6 +134,13 @@ class PermissionDeniedError(BaseError):
 
 
 @dataclass(eq=False)
+class PostPermissionError(PermissionDeniedError):
+    @property
+    def message(self) -> str:
+        return "Удалить запись может только её автор или владелец сообщества."
+
+
+@dataclass(eq=False)
 class PostCommentPermissionError(PermissionDeniedError):
     @property
     def message(self) -> str:

@@ -34,6 +34,8 @@ class FeedPost(PostReaction):
     saved: bool = False
     # Links to the post's pictures, in order: GET /posts/{post_id}/media/{media_id}.
     images: list[str] = Field(default_factory=list)
+    # The viewer may delete it: their own post, or one in a community they own.
+    can_delete: bool = False
 
 
 class FeedPage(DTOBase):
