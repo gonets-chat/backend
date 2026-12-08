@@ -20,6 +20,9 @@ from exc import (
     DatabaseError,
     DatabaseWriteError,
     DirectChatSelfError,
+    E2EKeyNotFoundError,
+    E2EMembersChangedError,
+    E2ERequiredError,
     EmailAlreadyExistsError,
     EmptyPostError,
     FriendshipConflictError,
@@ -82,6 +85,9 @@ EXCEPTION_RESPONSES: dict[type[Exception], ErrorResponse] = {
     AdminSelfActionError: ErrorResponse(status_code=status.HTTP_400_BAD_REQUEST),
     ActAsNotTestAccountError: ErrorResponse(status_code=status.HTTP_403_FORBIDDEN),
     EmptyPostError: ErrorResponse(status_code=422),
+    E2ERequiredError: ErrorResponse(status_code=422),
+    E2EMembersChangedError: ErrorResponse(status_code=status.HTTP_409_CONFLICT),
+    E2EKeyNotFoundError: ErrorResponse(status_code=status.HTTP_404_NOT_FOUND),
     TooManyImagesError: ErrorResponse(status_code=422),
     InvalidAttachmentError: ErrorResponse(
         status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE

@@ -55,6 +55,8 @@ type WSCommandErrorCode = Literal[
     "bad_request",
     "internal_error",
     "rate_limited",
+    # Состав чата сменился: браузер берёт свежие ключи и шифрует заново.
+    "keys_changed",
 ]
 
 
